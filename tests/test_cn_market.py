@@ -217,3 +217,94 @@ def test_tencent_qfq_pagination_and_sina_deep_intraday():
     assert len(s_res["candles"]) == 300 and len(s_res["allCandles"]) == 500
     s_older = cn_market.fetch_sina_kline(row, period="1H", before=s_res["candles"][0]["t"], fetcher=lambda u: sina_bars)
     assert len(s_older["candles"]) == 200 and s_older["hasMore"] is False
+
+
+def test_tencent_snapshot_announcements_money_flow_and_f10_context():
+    row = {"symbol": "002124.SZ", "market": "cn", "name": "天邦食品"}
+
+    # 1. Tencent CN quote + index relative strength
+    qt_fields = [""] * 60
+    qt_fields[1], qt_fields[2], qt_fields[3], qt_fields[4], qt_fields[5] = "天邦食品", "002124", "1.71", "1.80", "1.79"
+    qt_fields[32], qt_fields[33], qt_fields[34], qt_fields[37], qt_fields[38] = "-5.00", "1.81", "1.62", "14465", "4.29"
+    qt_fields[39], qt_fields[43], qt_fields[44], qt_fields[45], qt_fields[46] = "-1.18", "10.56", "33.73", "38.00", "5.37"
+    qt_fields[47], qt_fields[48], qt_fields[49], qt_fields[52], qt_fields[53] = "1.98", "1.62", "2.43", "-1.72", "-2.90"
+    idx_fields = [""] * 50
+    idx_fields[1], idx_fields[3], idx_fields[32] = "沪深300", "3950.52", "0.98"
+    raw_qt = f'v_sz002124="{"~".join(qt_fields)}";\nv_sh000300="{"~".join(idx_fields)}";\n'
+    snap = cn_market.fetch_tencent_cn_snapshot(row, fetcher=lambda u: raw_qt)
+    assert snap["peTTM"] == -2.9 and snap["pb"] == 5.37 and snap["turnoverRatePct"] == 4.29
+    assert snap["limitUpPrice"] == 1.98 and snap["limitDownPrice"] == 1.62
+    assert snap["relativeStrengthPct"] == -5.98
+
+    # 2. Eastmoney official announcements
+    ann_payload = {
+        "data": {
+            "list": [
+                {
+                    "notice_date": "2026-12-29 00:00:00",
+                    "art_code": "AN123456",
+                    "title": "天邦食品:预重整进展提示性公告",
+                    "columns": [{"column_name": "重组进展公告"}],
+                }
+            ]
+        }
+    }
+    anns = cn_market.fetch_cn_announcements("002124.SZ", fetcher=lambda *a: ann_payload)
+    assert len(anns) == 1 and anns[0]["date"] == "2026-12-29" and "AN123456.html" in anns[0]["url"]
+
+    # 3. Sina daily capital flow
+    mf_raw = [
+        {
+            "opendate": "2026-12-30",
+            "trade": "1.71",
+            "changeratio": "-0.05",
+            "netamount": "-19675051.5",
+            "ratioamount": "-0.136",
+            "r0_net": "-7025017.0",
+            "r1_net": "-4397065.6",
+            "r2_net": "-5406689.3",
+            "r3_net": "-2846279.6",
+        }
+    ]
+    mf = cn_market.fetch_cn_money_flow("002124.SZ", fetcher=lambda u: mf_raw)
+    assert len(mf) == 1 and mf[0]["netAmountWan"] == -1967.51 and mf[0]["mainForceNetWan"] == -1142.21
+
+    # 4. Eastmoney F10 main financial summary
+    f10_raw = {
+        "data": [
+            {
+                "REPORT_DATE_NAME": "2026三季报",
+                "TOTALOPERATEREVE": 5374376193.57,
+                "TOTALOPERATEREVETZ": -20.01,
+                "PARENTNETPROFIT": -1658015443.6,
+                "PARENTNETPROFITTZ": -738.8,
+                "KCFJCXSYJLR": -1933307604.79,
+                "XSMLL": 5.98,
+                "XSJLL": -30.85,
+                "ROEJQ": -107.87,
+                "ZCFZL": 91.84,
+                "EPSJB": -0.7462,
+                "BPS": 0.3187,
+                "MGJYXJJE": 0.1626,
+            }
+        ]
+    }
+    f10 = cn_market.fetch_cn_f10_financials("002124.SZ", fetcher=lambda *a: f10_raw)
+    assert len(f10) == 1 and f10[0]["period"] == "2026三季报" and f10[0]["revenueYi"] == 53.74
+    assert "东方财富 F10" in cn_market.format_cn_f10_summary(f10)
+
+    # 5. Unified enriched agent context includes all verified CN sources
+    candles = [{"t": 1798500000000, "open": 1.79, "high": 1.81, "low": 1.62, "close": 1.71, "volume": 845625, "confirmed": True}]
+    ctx, ev = cn_market.build_cn_agent_context(
+        row,
+        candles,
+        snapshot_fetcher=lambda r: snap,
+        announcements_fetcher=lambda s, n=6: anns,
+        money_flow_fetcher=lambda s, d=5: mf,
+        f10_fetcher=lambda s, p=4: f10,
+    )
+    assert "PB=5.37" in ctx and "相对沪深300 -5.98%" in ctx
+    assert "主力净流 -1142.21 万" in ctx
+    assert "预重整进展提示性公告" in ctx
+    assert "2026三季报" in ctx and "资产负债率 91.84%" in ctx
+    assert len(ev["cn_extra_sources"]) == 5

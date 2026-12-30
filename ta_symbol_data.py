@@ -88,8 +88,21 @@ def install_symbol_data(descriptor, region, asof, cfg, period="1H", tushare_toke
                     if 'ticker' in kwargs: kwargs['ticker']=ticker
                 result=_fn(*args,**kwargs)
                 text=str(result)
-                # For CN/HK stocks, augment sparse Yahoo news with Chinese Google News headlines.
+                # For CN/HK stocks, augment Yahoo news with official CN announcements and Chinese news headlines.
                 if _name == 'get_news' and descriptor.get('market') in ('cn', 'hk'):
+                    extra_blocks = []
+                    if descriptor.get('market') == 'cn':
+                        try:
+                            from cn_market import fetch_cn_announcements
+                            anns = fetch_cn_announcements(descriptor['symbol'], limit=8)
+                            if anns:
+                                ann_lines = "\n".join(
+                                    f"- [{a['title']}]({a['url']}) ({a['source']}, {a['date']})" if a.get('url') else f"- {a['title']} ({a['source']}, {a['date']})"
+                                    for a in anns
+                                )
+                                extra_blocks.append("## 上市公司官方公告（东方财富公告）\n" + ann_lines)
+                        except Exception:
+                            pass
                     try:
                         from cn_market import fetch_cn_stock_news
                         cn_rows = fetch_cn_stock_news(descriptor['symbol'], descriptor.get('name', ''), limit=8)
@@ -97,7 +110,21 @@ def install_symbol_data(descriptor, region, asof, cfg, period="1H", tushare_toke
                             extra = "\n".join(
                                 f"- [{r['title']}]({r['url']}) ({r['publisher']}, {r['published_at']})" for r in cn_rows
                             )
-                            text = (text + "\n\n## 中文财经补充新闻样本（标题级）\n" + extra) if text else extra
+                            extra_blocks.append("## 中文财经补充新闻样本（标题级）\n" + extra)
+                    except Exception:
+                        pass
+                    if extra_blocks:
+                        joined = "\n\n".join(extra_blocks)
+                        text = (joined + "\n\n" + text) if text else joined
+                        result = text
+                # For A-shares, augment get_fundamentals with official Eastmoney F10 main financial indicators.
+                if _name == 'get_fundamentals' and descriptor.get('market') == 'cn':
+                    try:
+                        from cn_market import fetch_cn_f10_financials, format_cn_f10_summary
+                        f10_rows = fetch_cn_f10_financials(descriptor['symbol'], periods=4)
+                        f10_md = format_cn_f10_summary(f10_rows)
+                        if f10_md:
+                            text = (f10_md + "\n\n" + text) if text else f10_md
                             result = text
                     except Exception:
                         pass

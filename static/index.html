@@ -31,7 +31,7 @@
       <div class="market-picker"><select id="watch-type" aria-label="观察产品类型"><option value="SPOT">现货</option><option value="SWAP">永续</option></select><select id="watch-inst" aria-label="观察产品"><option value="BTC-USDT">BTC-USDT</option><option value="ETH-USDT">ETH-USDT</option><option value="XAUT-USDT">XAUT-USDT</option></select><button type="button" id="instrument-open" class="instrument-open" aria-haspopup="dialog" aria-controls="instrument-dialog" hidden><span aria-hidden="true">⌕</span><b id="instrument-current">BTC-USDT</b><span class="instrument-chevron" aria-hidden="true">⌄</span></button><button class="icon-button" id="refresh-market" aria-label="刷新行情" title="刷新行情">↻</button></div>
       <div class="chart-toolbar"><label class="period-label"><select id="chart-period" aria-label="K线周期"><option value="1m">1 分钟</option><option value="5m">5 分钟</option><option value="15m">15 分钟</option><option value="1H" selected>一小时</option><option value="4H">四小时</option><option value="1Dutc">一日</option><option value="3Dutc">三日</option><option value="1Wutc">一周</option><option value="1Mutc">一月</option></select></label><button id="toggle-indicators" aria-expanded="false" aria-controls="indicator-drawer">指标与画线 ☷</button></div>
       <div class="quote"><h2 id="market-price">—</h2><span id="market-change" class="pill">等待行情</span><span id="live-feed-pill" class="pill live-pill" title="免费实时行情通道状态"><i class="live-dot" aria-hidden="true"></i><span id="live-feed-text">等待同步</span></span></div>
-      <button id="toggle-chat" aria-expanded="false" aria-controls="chat-drawer">AI 决策追问</button><button id="chart-expand" title="隐藏导航与账户状态，只保留图表">全屏看盘</button>
+      <button id="toggle-chat" aria-expanded="false" aria-controls="chat-drawer">AI 决策追问</button><button id="toggle-symbol-report" aria-expanded="false" aria-controls="chat-drawer" title="在图表右侧对照查看或生成个股专项研报">专项研报</button><button id="chart-expand" title="隐藏导航与账户状态，只保留图表">全屏看盘</button>
     </div>
     <aside id="indicator-drawer" class="indicator-drawer hidden" aria-label="指标侧栏"><div class="indicator-heading"><b>技术指标</b><button id="close-indicators" aria-label="收起指标侧栏">×</button></div><p class="indicator-intro">指标在顶部指标库中管理；下方可选择和删除已有画线。</p><div id="indicator-content"><div class="indicator-options hidden"><label><input id="ind-ma" type="checkbox" checked> MA <input id="ma-periods" value="10,60,120,256" aria-label="MA周期，逗号分隔"></label><label><input id="ind-ema" type="checkbox"> EMA <input id="ema-periods" value="20,50" aria-label="EMA周期，逗号分隔"></label><label><input id="ind-boll" type="checkbox"> 布林带 20 / 2</label><label><input id="ind-volume" type="checkbox" checked> 成交量</label><label><input id="ind-rsi" type="checkbox"> RSI 14</label><label><input id="ind-macd" type="checkbox"> MACD 12 / 26 / 9</label><button id="apply-indicators">应用指标</button></div><p>均线周期支持 2–300，逗号分隔。数据不足时不绘制；当前未收盘 K 线及指标会随行情变化。</p><h4>当前指标数值</h4></div><h4 class="object-heading">已保存画线</h4><div id="drawing-list" class="drawing-list" aria-label="已保存画线"></div>
 </aside>
@@ -220,19 +220,53 @@
   <div class="instrument-search-footer">点击行看图 · 研报按钮调用模型<span>↑ ↓ 选择 · Enter 打开 · Esc 关闭</span></div>
  </div>
 </dialog>
-<aside id="chat-drawer" class="chat-drawer" aria-label="TradingAgents 决策追问" hidden>
- <header><div><span class="eyebrow">TRADINGAGENTS + RAG</span><h3>AI 决策追问</h3></div><button id="chat-clear" title="清空当前标的对话">新对话</button><button id="chat-close" aria-label="收起追问抽屉">×</button></header>
- <div class="chat-mode-bar" role="group" aria-label="AI 追问模式">
-  <button type="button" data-chat-mode="rag" aria-pressed="true">⚡ 秒级 RAG 追问</button>
-  <button type="button" data-chat-mode="agents" aria-pressed="false">🧠 多智能体辩论</button>
+<aside id="chat-drawer" class="chat-drawer" aria-label="TradingAgents 决策追问与专项研报" hidden>
+ <header><div><span class="eyebrow" id="drawer-eyebrow">TRADINGAGENTS + RAG</span><h3 id="drawer-title">AI 决策追问</h3></div><button id="drawer-widen" type="button" title="加宽或恢复右侧对照栏宽度" aria-pressed="false">加宽</button><button id="chat-clear" title="清空当前标的对话">新对话</button><button id="chat-close" aria-label="收起右侧研判面板">×</button></header>
+ <div class="drawer-pane-tabs" role="tablist" aria-label="右侧对照面板">
+  <button type="button" data-drawer-pane="chat" role="tab" aria-selected="true">AI 追问</button>
+  <button type="button" data-drawer-pane="report" role="tab" aria-selected="false">个股专项研报</button>
  </div>
- <div class="chat-meta-row">
-  <p id="chat-context" class="chat-context" role="status">等待图表同步</p>
-  <label class="chat-rag-switch" title="自动检索本地 RAG 知识库证据"><input id="chat-use-rag" type="checkbox" checked>RAG 增强</label>
+ <div id="drawer-chat-pane" class="drawer-pane">
+  <div class="chat-mode-bar" role="group" aria-label="AI 追问模式">
+   <button type="button" data-chat-mode="rag" aria-pressed="true">⚡ 秒级 RAG 追问</button>
+   <button type="button" data-chat-mode="agents" aria-pressed="false">🧠 多智能体辩论</button>
+  </div>
+  <div class="chat-meta-row">
+   <p id="chat-context" class="chat-context" role="status">等待图表同步</p>
+   <label class="chat-rag-switch" title="自动检索本地 RAG 知识库证据"><input id="chat-use-rag" type="checkbox" checked>RAG 增强</label>
+  </div>
+  <p id="chat-disclosure" class="chat-disclosure">⚡ TradingAgents Quick-Tier 模型 + 本地混合 RAG · 秒级逐字流式 + 原文溯源 · 仅分析不下单</p>
+  <div id="chat-feed" class="chat-feed" aria-label="追问记录"></div>
+  <form id="chat-form"><textarea id="chat-prompt" aria-label="向分析团队提问" placeholder="结合当前指标、画线与知识库，输入你的问题…" maxlength="2000" rows="3" required></textarea><div><small>Enter 发送 · Shift+Enter 换行</small><button id="chat-stop" type="button" hidden>停止</button><button id="chat-send" type="submit">发送</button></div></form>
  </div>
- <p id="chat-disclosure" class="chat-disclosure">⚡ TradingAgents Quick-Tier 模型 + 本地混合 RAG · 秒级逐字流式 + 原文溯源 · 仅分析不下单</p>
- <div id="chat-feed" class="chat-feed" aria-label="追问记录"></div>
- <form id="chat-form"><textarea id="chat-prompt" aria-label="向分析团队提问" placeholder="结合当前指标、画线与知识库，输入你的问题…" maxlength="2000" rows="3" required></textarea><div><small>Enter 发送 · Shift+Enter 换行</small><button id="chat-stop" type="button" hidden>停止</button><button id="chat-send" type="submit">发送</button></div></form>
+ <div id="drawer-report-pane" class="drawer-pane drawer-report-pane" hidden>
+  <div class="drawer-report-top">
+   <div class="drawer-report-head">
+    <div><b id="drawer-report-symbol">—</b><small id="drawer-report-meta">与左侧 K 线同屏对照</small></div>
+    <span id="drawer-report-status" class="pill">尚未生成</span>
+   </div>
+   <div class="drawer-report-actions">
+    <button id="drawer-report-generate" type="button" class="drawer-btn-primary">生成专项研报</button>
+    <button id="drawer-report-cancel" type="button" class="drawer-btn-danger" hidden>取消生成</button>
+    <button id="drawer-report-export-md" type="button" hidden>导出 .md</button>
+    <button id="drawer-report-open-full" type="button" title="在完整研报页中查看或打印 PDF">完整页 ↗</button>
+   </div>
+   <div class="drawer-report-history-row">
+    <select id="drawer-report-history" aria-label="切换该标的历史专项研报"><option value="">当前标的暂无历史研报</option></select>
+   </div>
+  </div>
+  <div id="drawer-report-scroll" class="drawer-report-scroll">
+   <section id="drawer-report-progress-panel" class="drawer-report-progress" hidden>
+    <ol id="drawer-report-steps" class="drawer-report-steps"></ol>
+    <details><summary>查看 Agent 状态记录</summary><ol id="drawer-report-events" class="research-events"></ol></details>
+   </section>
+   <div id="drawer-report-alert" class="drawer-report-alert" hidden></div>
+   <div id="drawer-report-conclusion" class="drawer-report-conclusion" hidden></div>
+   <div id="drawer-report-evidence" class="drawer-report-evidence" hidden></div>
+   <nav id="drawer-report-sections" class="drawer-report-sections" aria-label="研报章节"></nav>
+   <div id="drawer-report-body" class="chat-markdown drawer-report-body"></div>
+  </div>
+ </div>
 </aside>
 <dialog id="rag-citation-dialog" class="rag-citation-dialog" aria-labelledby="rag-cite-title">
  <div class="dialog-top"><span class="eyebrow">RAG SOURCE CITATION</span><button type="button" class="icon-button close-dialog" aria-label="关闭溯源预览">×</button></div>

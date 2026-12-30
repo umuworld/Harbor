@@ -131,10 +131,18 @@ async function instrumentRows(kind){
   while(instrumentLists.size>12)instrumentLists.delete(instrumentLists.keys().next().value);
   try{return await entry.promise;}catch(e){if(instrumentLists.get(key)===entry)instrumentLists.delete(key);throw e;}
 }
-const symbolReports=HarborSymbols.createReports({api,page,toast,append:appendNewsText,esc});
+const symbolReports=HarborSymbols.createReports({api,page,toast,append:appendNewsText,esc,onJobUpdate:()=>chatDrawer?.renderReport?.()});
 const instrumentSearch=HarborSymbols.createSearch({api,toast,esc,context:marketContext,
   current:()=>currentSymbol||{symbol:$('watch-inst').value,id:(/^XAU(T)?-/.test($('watch-inst').value)?'commodity:':'crypto:')+$('watch-inst').value},
-  analyze:row=>symbolReports.analyze(row),
+  analyze:async row=>{
+    const onChart=document.body.classList.contains('chart-page');
+    if(onChart){
+      if(!currentSymbol||currentSymbol.symbol!==row.symbol)switchSymbol(row).catch(()=>{});
+      chatDrawer?.openPane?.('report');
+      return symbolReports.analyze(row,{stayOnChart:true});
+    }
+    return symbolReports.analyze(row);
+  },
   pick:switchSymbol
 
 });
@@ -142,7 +150,7 @@ async function switchSymbol(row){
   ++marketSequence;marketAbort?.abort();quoteAbort?.abort();currentSymbol={...row};
   $('watch-type').value=row.kind||'RESEARCH';
   if(row.kind){if(![...$('watch-inst').options].some(o=>o.value===row.symbol))$('watch-inst').add(new Option(row.symbol,row.symbol));$('watch-inst').value=row.symbol;}
-  instrumentSearch.sync();page('overview');await loadMarket();
+  instrumentSearch.sync();chatDrawer?.sync?.();page('overview');await loadMarket();
 }
 const ragWorkspace = typeof HarborRAG !== 'undefined' ? HarborRAG.create({api, page, toast, esc, onStatus: () => chatDrawer?.sync?.()}) : null;
 const chatDrawer=HarborChat.create({api,token:()=>csrf,append:appendNewsText,toast,
@@ -150,6 +158,8 @@ const chatDrawer=HarborChat.create({api,token:()=>csrf,append:appendNewsText,toa
   ragStatus: () => ragWorkspace?.status?.() || state?.rag || null,
   openKnowledge: () => page('knowledge'),
   openSettings: () => page('settings'),
+  reportBridge: symbolReports,
+  currentSymbol: () => currentSymbol || {symbol: $('watch-inst').value, name: $('watch-inst').value, market: /^XAU(T)?-/.test($('watch-inst').value) ? 'commodity' : 'crypto'},
   context:()=>{
   const chart=HarborChart.chatContext();if(!chart)return null;
   const symbol=currentSymbol?.symbol||$('watch-inst').value;
