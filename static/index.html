@@ -221,11 +221,18 @@
  </div>
 </dialog>
 <aside id="chat-drawer" class="chat-drawer" aria-label="TradingAgents 决策追问与专项研报" hidden>
- <header><div><span class="eyebrow" id="drawer-eyebrow">TRADINGAGENTS + RAG</span><h3 id="drawer-title">AI 决策追问</h3></div><button id="drawer-widen" type="button" title="加宽或恢复右侧对照栏宽度" aria-pressed="false">加宽</button><button id="chat-clear" title="清空当前标的对话">新对话</button><button id="chat-close" aria-label="收起右侧研判面板">×</button></header>
- <div class="drawer-pane-tabs" role="tablist" aria-label="右侧对照面板">
-  <button type="button" data-drawer-pane="chat" role="tab" aria-selected="true">AI 追问</button>
-  <button type="button" data-drawer-pane="report" role="tab" aria-selected="false">个股专项研报</button>
- </div>
+ <div id="drawer-resize-handle" class="drawer-resize-handle" role="separator" aria-orientation="vertical" aria-label="左右拖动调整图表与右侧面板比例" title="左右拖动调整图表与研报宽度比例"></div>
+ <header class="drawer-compact-header">
+  <div class="drawer-pane-tabs" role="tablist" aria-label="右侧对照面板">
+   <button type="button" data-drawer-pane="chat" role="tab" aria-selected="true">AI 追问</button>
+   <button type="button" data-drawer-pane="report" role="tab" aria-selected="false">专项研报</button>
+  </div>
+  <div class="drawer-head-tools">
+   <button id="drawer-widen" type="button" title="切换宽栏或默认宽度（也可拖动左边缘任意调宽）" aria-pressed="false">加宽</button>
+   <button id="chat-clear" title="清空当前标的对话">新对话</button>
+   <button id="chat-close" aria-label="收起右侧研判面板">×</button>
+  </div>
+ </header>
  <div id="drawer-chat-pane" class="drawer-pane">
   <div class="chat-mode-bar" role="group" aria-label="AI 追问模式">
    <button type="button" data-chat-mode="rag" aria-pressed="true">⚡ 秒级 RAG 追问</button>
@@ -241,20 +248,21 @@
  </div>
  <div id="drawer-report-pane" class="drawer-pane drawer-report-pane" hidden>
   <div class="drawer-report-top">
-   <div class="drawer-report-head">
-    <div><b id="drawer-report-symbol">—</b><small id="drawer-report-meta">与左侧 K 线同屏对照</small></div>
-    <span id="drawer-report-status" class="pill">尚未生成</span>
-   </div>
-   <div class="drawer-report-actions">
-    <button id="drawer-report-generate" type="button" class="drawer-btn-primary">生成专项研报</button>
-    <button id="drawer-report-cancel" type="button" class="drawer-btn-danger" hidden>取消生成</button>
-    <button id="drawer-report-export-md" type="button" hidden>导出 .md</button>
-    <button id="drawer-report-open-full" type="button" title="在完整研报页中查看或打印 PDF">完整页 ↗</button>
+   <div class="drawer-report-bar">
+    <div class="drawer-report-ident"><b id="drawer-report-symbol">—</b><span id="drawer-report-status" class="pill">尚未生成</span></div>
+    <div class="drawer-report-actions">
+     <button id="drawer-report-generate" type="button" class="drawer-btn-primary">生成</button>
+     <button id="drawer-report-cancel" type="button" class="drawer-btn-danger" hidden>取消</button>
+     <button id="drawer-report-export-md" type="button" hidden title="导出 Markdown">.md</button>
+     <button id="drawer-report-open-full" type="button" title="在完整研报页查看或打印 PDF">完整页↗</button>
+    </div>
    </div>
    <div class="drawer-report-history-row">
     <select id="drawer-report-history" aria-label="切换该标的历史专项研报"><option value="">当前标的暂无历史研报</option></select>
+    <small id="drawer-report-meta">同屏对照</small>
    </div>
   </div>
+  <nav id="drawer-report-sections" class="drawer-report-sections" aria-label="研报章节"></nav>
   <div id="drawer-report-scroll" class="drawer-report-scroll">
    <section id="drawer-report-progress-panel" class="drawer-report-progress" hidden>
     <ol id="drawer-report-steps" class="drawer-report-steps"></ol>
@@ -262,8 +270,7 @@
    </section>
    <div id="drawer-report-alert" class="drawer-report-alert" hidden></div>
    <div id="drawer-report-conclusion" class="drawer-report-conclusion" hidden></div>
-   <div id="drawer-report-evidence" class="drawer-report-evidence" hidden></div>
-   <nav id="drawer-report-sections" class="drawer-report-sections" aria-label="研报章节"></nav>
+   <details id="drawer-report-evidence" class="drawer-report-evidence" hidden><summary id="drawer-report-evidence-summary">数据来源与覆盖</summary><div id="drawer-report-evidence-detail" class="drawer-report-evidence-detail"></div></details>
    <div id="drawer-report-body" class="chat-markdown drawer-report-body"></div>
   </div>
  </div>

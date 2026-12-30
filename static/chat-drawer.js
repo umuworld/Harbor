@@ -9,18 +9,26 @@ const HarborChat=(()=>{
   if(marketPanel&&drawer)marketPanel.append(drawer);
   const events=new AbortController(),on=(el,name,fn)=>el&&el.addEventListener(name,fn,{signal:events.signal});
   const names={rag_answer:'RAG 知识库研判（TradingAgents 底座）',market_report:'技术面分析',fundamentals_report:'基本面分析',news_report:'新闻证据',sentiment_report:'情绪分析',memory_note:'跨次决策记忆',research_bull_history:'辩论阶段 · 多头观点',research_bear_history:'辩论阶段 · 空头观点',investment_plan:'研究经理总结',risk_aggressive_history:'风控 · 进取评估',risk_conservative_history:'风控 · 保守评估',risk_neutral_history:'风控 · 中性评估',trader_investment_plan:'交易员观点',final_trade_decision:'组合经理 / 风控官综合裁决'};
-  const reportLabels={market_report:'技术面分析',fundamentals_report:'基本面分析',news_report:'新闻证据',sentiment_report:'情绪分析',memory_note:'跨次决策记忆',research_bull_history:'多头观点',research_bear_history:'空头观点',investment_plan:'研究经理总结',trader_investment_plan:'交易员评估',risk_aggressive_history:'进取风险评估',risk_conservative_history:'保守风险评估',risk_neutral_history:'中性风险评估',final_trade_decision:'组合经理综合裁决'};
+  const reportLabels={market_report:'技术面',fundamentals_report:'基本面',news_report:'新闻',sentiment_report:'情绪',memory_note:'记忆',research_bull_history:'多头',research_bear_history:'空头',investment_plan:'经理总结',trader_investment_plan:'交易员',risk_aggressive_history:'进取风控',risk_conservative_history:'保守风控',risk_neutral_history:'中性风控',final_trade_decision:'组合裁决'};
+  const reportFullTitles={market_report:'技术面分析',fundamentals_report:'基本面分析',news_report:'新闻证据',sentiment_report:'情绪分析',memory_note:'跨次决策记忆',research_bull_history:'多头观点',research_bear_history:'空头观点',investment_plan:'研究经理总结',trader_investment_plan:'交易员评估',risk_aggressive_history:'进取风险评估',risk_conservative_history:'保守风险评估',risk_neutral_history:'中性风险评估',final_trade_decision:'组合经理综合裁决'};
   const reportRatings={Buy:'看多 (Buy)',Overweight:'偏多 (Overweight)',Hold:'中性 (Hold)',Underweight:'偏空 (Underweight)',Sell:'看空 (Sell)',REVIEW:'需复核 (REVIEW)'};
-  const fmtReportTime=t=>t?new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+  const fmtReportTime=t=>t?new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
+  let customWidth=0;
+  function applyDrawerWidth(){
+   if(!marketPanel)return;
+   if(open&&customWidth>0){marketPanel.style.setProperty('--drawer-width',customWidth+'px');}
+   else{marketPanel.style.removeProperty('--drawer-width');}
+   document.body.classList.toggle('chat-wide',open&&wide&&customWidth<=0);
+  }
   function activeSymbolRow(){
    if(typeof currentSymbol==='function'){const r=currentSymbol();if(r&&r.symbol)return r;}
    if(snapshot&&snapshot.symbol)return {symbol:snapshot.symbol,market:snapshot.market||'crypto',name:snapshot.symbol};
    return null;
   }
   function setWide(next,manual=false){
-   if(manual)userSetWidth=true;
+   if(manual){userSetWidth=true;customWidth=0;}
    wide=!!next;
-   document.body.classList.toggle('chat-wide',open&&wide);
+   applyDrawerWidth();
    const btn=$('drawer-widen');
    if(btn){btn.setAttribute('aria-pressed',String(wide));btn.textContent=wide?'窄栏':'加宽';}
    requestAnimationFrame(()=>window.HarborChart?.resize?.());
@@ -31,14 +39,12 @@ const HarborChat=(()=>{
    if($('drawer-chat-pane'))$('drawer-chat-pane').hidden=pane!=='chat';
    if($('drawer-report-pane'))$('drawer-report-pane').hidden=pane!=='report';
    if($('chat-clear'))$('chat-clear').hidden=pane!=='chat';
-   if($('drawer-eyebrow'))$('drawer-eyebrow').textContent=pane==='report'?'TRADINGAGENTS · SIDE-BY-SIDE REPORT':'TRADINGAGENTS + RAG';
-   if($('drawer-title'))$('drawer-title').textContent=pane==='report'?'个股专项研报':'AI 决策追问';
    $('toggle-chat')?.setAttribute('aria-expanded',String(open&&pane==='chat'));
    $('toggle-symbol-report')?.setAttribute('aria-expanded',String(open&&pane==='report'));
    if(!userSetWidth&&typeof window!=='undefined'){
-    wide=pane==='report'&&window.innerWidth>=1180;
+    wide=pane==='report'&&window.innerWidth>=1100;
    }
-   document.body.classList.toggle('chat-wide',open&&wide);
+   applyDrawerWidth();
    const btn=$('drawer-widen');
    if(btn){btn.setAttribute('aria-pressed',String(wide));btn.textContent=wide?'窄栏':'加宽';}
    if(open){
@@ -77,10 +83,10 @@ const HarborChat=(()=>{
     stEl.textContent=shown?({queued:'排队中',running:'生成中',complete:'已完成',failed:'未完成',canceled:'已取消'})[shown.status]||shown.status:'尚未生成';
     stEl.className='pill'+(shown?.status==='complete'?' success':shownRunning?' live':'');
    }
-   if(metaEl)metaEl.textContent=shown?`${shown.descriptor?.exchange||shown.market||''} · 1小时研究 · ${fmtReportTime(shown.created)}`:'在图表右侧同屏对照生成或回看专项研报';
+   if(metaEl)metaEl.textContent=shown?`${shown.descriptor?.exchange||shown.market||''} · ${fmtReportTime(shown.created)}`:'同屏对照';
    if(genBtn){
     genBtn.disabled=!sym||isRunning;
-    genBtn.textContent=shown?(shownRunning?'生成中…':'重新生成'):'生成专项研报';
+    genBtn.textContent=shown?(shownRunning?'生成中…':'重生成'):'生成研报';
    }
    if(canBtn)canBtn.hidden=!shownRunning;
    if(histEl){
@@ -146,32 +152,39 @@ const HarborChat=(()=>{
    if(concEl){
     const rText=shown?.rating?reportRatings[shown.rating]:'';
     concEl.hidden=!rText;
-    if(rText)concEl.textContent='综合研究评级：'+rText+' · 结合左侧 K 线关键位与失效条件对照阅读';
+    if(rText)concEl.textContent='综合评级：'+rText+' · 可对照左侧 K 线关键位阅读';
    }
    if(evEl){
     const e=shown?.evidence||{};
     const parts=[];
-    if(e.source)parts.push(`${e.source} (${e.rows||0} 根 ${e.bar||''})`);
+    if(e.source)parts.push(`${e.source} (${e.rows||0}根 ${e.bar||''})`);
     if(e.cn_rules)parts.push(`${e.cn_rules.board} · ${e.cn_rules.settlement}`);
     if(e.cn_extra_sources?.length)parts.push(e.cn_extra_sources.join(' · '));
     if(e.rag?.hits?.length)parts.push(`RAG ${e.rag.hits.length} 条`);
+    const sumEl=$('drawer-report-evidence-summary'),detEl=$('drawer-report-evidence-detail');
     if(parts.length||e.has_html_report){
-     evEl.hidden=false;evEl.replaceChildren(document.createTextNode(parts.join(' ｜ ')));
-     if(e.has_html_report&&shown?.id){
-      const a=document.createElement('a');a.href='/api/research-html?id='+encodeURIComponent(shown.id);a.target='_blank';a.rel='noopener noreferrer';a.className='source-pill';a.textContent='原版 HTML ↗';
-      evEl.append(document.createTextNode(' '),a);
+     evEl.hidden=false;
+     if(sumEl){
+      sumEl.replaceChildren(document.createTextNode('数据来源：'+(e.cn_extra_sources?.length?`${e.cn_extra_sources.length} 项本土源`:(e.source||'已核实'))));
+      if(e.has_html_report&&shown?.id){
+       const a=document.createElement('a');a.href='/api/research-html?id='+encodeURIComponent(shown.id);a.target='_blank';a.rel='noopener noreferrer';a.className='source-pill';a.textContent='原版 HTML ↗';
+       a.addEventListener('click',ev=>ev.stopPropagation());
+       sumEl.append(document.createTextNode(' '),a);
+      }
      }
+     if(detEl)detEl.textContent=parts.join(' ｜ ');
     }else evEl.hidden=true;
    }
    if(secEl){
     if(reportSection!=='all'&&!keys.includes(reportSection))reportSection='all';
     const order=['all',...Object.keys(reportLabels).filter(k=>keys.includes(k)),...keys.filter(k=>!reportLabels[k])];
     secEl.replaceChildren();
+    secEl.hidden=!keys.length;
     if(keys.length){
      for(const k of order){
       const b=document.createElement('button');b.type='button';b.className='drawer-sec-tab'+(reportSection===k?' active':'');
-      b.textContent=k==='all'?'完整研报':(reportLabels[k]||k);
-      b.addEventListener('click',()=>{reportSection=k;renderReport();});
+      b.textContent=k==='all'?'全部':(reportLabels[k]||k);
+      b.addEventListener('click',()=>{reportSection=k;renderReport();if($('drawer-report-scroll'))$('drawer-report-scroll').scrollTop=0;});
       secEl.append(b);
      }
     }
@@ -182,18 +195,18 @@ const HarborChat=(()=>{
      const box=document.createElement('div');box.className='chat-empty-box';
      const p=document.createElement('p');p.className='chat-empty';
      p.textContent=sym
-      ?`当前标的 ${sym} 尚未生成专项研报。\n点击上方「生成专项研报」，即可在左侧看 K 线的同时，在右侧实时对照查看技术面、基本面（含 A 股 F10 财报与官方公告）、资金流、新闻、多空辩论与风控裁决。`
+      ?`当前标的 ${sym} 尚未生成专项研报。\n点击上方「生成研报」，即可在左侧看 K 线的同时，在右侧实时对照查看技术面、基本面（含 A 股 F10 财报与官方公告）、资金流、新闻、多空辩论与风控裁决。`
       :'请先在左上角选择一个标的，即可同屏对照查看或生成专项研报。';
      box.append(p);bodyEl.append(box);
     }else if(!keys.length){
      const p=document.createElement('p');p.className='chat-empty';
-     p.textContent=shownRunning?'TradingAgents 团队正在并行读取行情、公告、财报与资金流，完成的章节会实时出现在这里。':shown.status==='canceled'?'本次生成已取消，尚无已完成章节。':'尚无已完成章节，可点击上方「重新生成」重试。';
+     p.textContent=shownRunning?'TradingAgents 团队正在并行读取行情、公告、财报与资金流，完成的章节会实时出现在这里。':shown.status==='canceled'?'本次生成已取消，尚无已完成章节。':'尚无已完成章节，可点击上方「重生成」重试。';
      bodyEl.append(p);
     }else{
      const drawKeys=reportSection==='all'?Object.keys(reportLabels).filter(k=>keys.includes(k)).concat(keys.filter(k=>!reportLabels[k])):[reportSection];
      for(const k of drawKeys){
       const sec=document.createElement('section');sec.className='drawer-report-card';
-      const h=document.createElement('h4');h.textContent=reportLabels[k]||k;
+      const h=document.createElement('h4');h.textContent=reportFullTitles[k]||reportLabels[k]||k;
       const md=document.createElement('div');append(md,shown.reports[k]);
       sec.append(h,md);bodyEl.append(sec);
      }
@@ -322,7 +335,7 @@ const HarborChat=(()=>{
    else{
     $('toggle-chat')?.setAttribute('aria-expanded',String(open&&pane==='chat'));
     $('toggle-symbol-report')?.setAttribute('aria-expanded',String(open&&pane==='report'));
-    document.body.classList.toggle('chat-wide',open&&wide);
+    applyDrawerWidth();
     if(open){if(pane==='report')renderReport();else{sync();render();input.focus();}}
     requestAnimationFrame(()=>window.HarborChart?.resize?.());
    }
@@ -331,6 +344,26 @@ const HarborChat=(()=>{
   on($('toggle-chat'),'click',()=>{if(open&&pane==='chat')toggle(false);else toggle(true,'chat');});
   on($('toggle-symbol-report'),'click',()=>{if(open&&pane==='report')toggle(false);else toggle(true,'report');});
   on($('drawer-widen'),'click',()=>setWide(!wide,true));
+  const resizeHandle=$('drawer-resize-handle');
+  if(resizeHandle){
+   let dragStartX=0,dragStartW=0,dragging=false;
+   const onMove=ev=>{
+    if(!dragging)return;
+    const maxW=Math.max(420,Math.floor(window.innerWidth*0.66));
+    customWidth=Math.max(320,Math.min(maxW,Math.round(dragStartW+(dragStartX-ev.clientX))));
+    userSetWidth=true;wide=customWidth>=460;
+    applyDrawerWidth();
+    const btn=$('drawer-widen');if(btn){btn.setAttribute('aria-pressed',String(wide));btn.textContent=wide?'窄栏':'加宽';}
+    window.HarborChart?.resize?.();
+   };
+   const onUp=()=>{if(!dragging)return;dragging=false;document.body.classList.remove('drawer-resizing');window.removeEventListener('pointermove',onMove);window.removeEventListener('pointerup',onUp);};
+   on(resizeHandle,'pointerdown',ev=>{
+    ev.preventDefault();dragging=true;dragStartX=ev.clientX;dragStartW=drawer.getBoundingClientRect().width||420;
+    document.body.classList.add('drawer-resizing');
+    window.addEventListener('pointermove',onMove,{signal:events.signal});
+    window.addEventListener('pointerup',onUp,{signal:events.signal});
+   });
+  }
   on($('chat-close'),'click',()=>toggle(false));
   drawer.querySelectorAll('[data-drawer-pane]').forEach(b=>on(b,'click',()=>setPane(b.dataset.drawerPane)));
   on($('drawer-report-generate'),'click',async()=>{
