@@ -140,35 +140,39 @@ def _extract_chunk_text(chunk):
 
 def _worker_error(exc):
     name = type(exc).__name__
-    if name in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError", "AnthropicConnectionError"}:
+    if name in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError", "OpenAITimeoutError", "AnthropicConnectionError"}:
         return "模型服务连接中断或超时，请检查网络或代理后重试。"
     if isinstance(exc, ModuleNotFoundError):
         return "TradingAgents 模型依赖缺失，请检查本地 Python 环境。"
-    return f"RAG 快速回答未完成（{name}），请检查模型名称、API Key 与网络连接。"
+    from ta_worker import _safe_error_hint
+    return f"RAG 快速回答未完成（{name}）。{_safe_error_hint(exc)}"
 
 
 def run_rag_worker(packet, emitter):
     """Run TradingAgents' native quick-tier LLM client in streaming mode."""
     sys.path.insert(0, str(ROOT / "vendor/TradingAgents"))
+    from ta_worker import effective_max_tokens, normalize_model_id
     from tradingagents.default_config import DEFAULT_CONFIG
     from tradingagents.llm_clients import create_tier_client
     from tradingagents.llm_clients.api_key_env import get_api_key_env
 
     model = packet["model"]
-    key_env = get_api_key_env(model["provider"])
+    provider = str(model["provider"]).strip().lower()
+    quick_model = normalize_model_id(provider, model["quick_model"])
+    key_env = get_api_key_env(provider)
     if key_env and model.get("key"):
         os.environ[key_env] = model["key"]
 
     cfg = copy.deepcopy(DEFAULT_CONFIG)
     cfg.update(
-        llm_provider=model["provider"],
+        llm_provider=provider,
         backend_url=model.get("endpoint") or None,
-        quick_think_llm=model["quick_model"],
+        quick_think_llm=quick_model,
         quick_think_provider=None,
         quick_think_backend_url=None,
         llm_max_retries=1,
-        max_tokens=2048,
-        temperature=0.25,
+        max_tokens=effective_max_tokens(provider, 2048),
+        temperature=None if provider == "deepseek" else 0.25,
     )
     llm = create_tier_client(cfg, "quick").get_llm()
     raw_messages = build_rag_messages(packet)

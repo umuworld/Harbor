@@ -213,6 +213,8 @@ class Research:
                         if informational:
                             j["data_quality"] = briefing_quality(j["evidence"])
                     elif event.get("type") == "error":
+                        j["events"].append({"time": time.time(), "stage": "分析未完成"})
+                        j["events"] = j["events"][-80:]
                         j.update(status="failed", stage="分析未完成", error=event.get("error", "原版运行失败"), finished=time.time())
             p.wait(timeout=10); timer.cancel()
             with self.lock:

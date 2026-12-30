@@ -15,6 +15,25 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "vendor/TradingAgents"))
 
+LOWERCASE_MODEL_PROVIDERS = frozenset({"deepseek", "openai", "anthropic", "google", "qwen-cn", "glm-cn"})
+# Only native OpenAI/Anthropic/Google reliably accept max_tokens via LangChain;
+# langchain-openai>=1.7 rewrites max_tokens -> max_completion_tokens, which
+# DeepSeek and several OpenAI-compatible endpoints reject with HTTP 400.
+MAX_TOKENS_SAFE_PROVIDERS = frozenset({"openai", "anthropic", "google"})
+
+
+def normalize_model_id(provider, model_name):
+    text = str(model_name or "").strip()
+    if str(provider or "").strip().lower() in LOWERCASE_MODEL_PROVIDERS:
+        return text.lower()
+    return text
+
+
+def effective_max_tokens(provider, default_cap=4096):
+    if str(provider or "").strip().lower() in MAX_TOKENS_SAFE_PROVIDERS:
+        return default_cap
+    return None
+
 REPORT_KEYS = ("market_report", "news_report", "sentiment_report", "fundamentals_report",
                "investment_plan", "trader_investment_plan", "final_trade_decision", "memory_note")
 
@@ -109,10 +128,13 @@ def run_briefing(packet, emitter=emit):
     destination = root / "original-briefing"
     destination.mkdir(parents=True, exist_ok=True)
     yf.set_tz_cache_location(str(root / "cache/yahoo"))
+    provider = str(model["provider"]).strip().lower()
+    quick_model = normalize_model_id(provider, model["quick_model"])
     cfg = copy.deepcopy(DEFAULT_CONFIG)
-    cfg.update(llm_provider=model["provider"], backend_url=model.get("endpoint") or None,
-               quick_think_llm=model["quick_model"], quick_think_provider=None, quick_think_backend_url=None,
-               max_tool_rounds=6, llm_max_retries=1, max_tokens=4096, output_language="简体中文",
+    cfg.update(llm_provider=provider, backend_url=model.get("endpoint") or None,
+               quick_think_llm=quick_model, quick_think_provider=None, quick_think_backend_url=None,
+               max_tool_rounds=6, llm_max_retries=1, max_tokens=effective_max_tokens(provider, 4096),
+               output_language="简体中文",
                results_dir=str(root / "reports"), data_cache_dir=str(root / "cache"),
                memory_log_path=str(root / "memory/trading_memory.md"), checkpoint_enabled=False)
     # Keep the native news analyst; supply isolated public-data adapters.
@@ -204,12 +226,16 @@ def run(packet, emitter=emit):
     memory_path = Path(packet.get("memory_log_path") or (root / "memory/trading_memory.md"))
     memory_path.parent.mkdir(parents=True, exist_ok=True)
     yf.set_tz_cache_location(str(root / "cache/yahoo"))
+    provider = str(model["provider"]).strip().lower()
+    quick_model = normalize_model_id(provider, model["quick_model"])
+    deep_model = normalize_model_id(provider, model["deep_model"])
     cfg = copy.deepcopy(DEFAULT_CONFIG)
-    cfg.update(llm_provider=model["provider"], backend_url=model.get("endpoint") or None,
-               quick_think_llm=model["quick_model"], deep_think_llm=model["deep_model"],
+    cfg.update(llm_provider=provider, backend_url=model.get("endpoint") or None,
+               quick_think_llm=quick_model, deep_think_llm=deep_model,
                max_debate_rounds=model["debate_rounds"],
                max_risk_discuss_rounds=model.get("risk_rounds", model["debate_rounds"]),
-               max_tool_rounds=6, llm_max_retries=1, max_tokens=4096, output_language="简体中文",
+               max_tool_rounds=6, llm_max_retries=1, max_tokens=effective_max_tokens(provider, 4096),
+               output_language="简体中文",
                results_dir=str(root / "reports"), data_cache_dir=str(root / "cache"),
                memory_log_path=str(memory_path), checkpoint_enabled=False)
     inst = packet["inst"]
@@ -312,6 +338,60 @@ def run(packet, emitter=emit):
     return result
 
 
+def _safe_error_hint(exc):
+    """Classify provider errors into fixed Chinese hints without echoing raw text or credentials."""
+    name = type(exc).__name__
+    parts = [getattr(exc, "message", "") or ""]
+    body = getattr(exc, "body", None)
+    safe_code = ""
+    if isinstance(body, dict):
+        err = body.get("error") if isinstance(body.get("error"), dict) else body
+        for field in ("message", "type", "code", "param"):
+            val = err.get(field)
+            if isinstance(val, str):
+                parts.append(val)
+        for field in ("code", "param"):
+            val = err.get(field)
+            if isinstance(val, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,40}", val):
+                safe_code = val
+                break
+    try:
+        parts.append(str(exc))
+    except Exception:
+        pass
+    hay = " ".join(parts).lower()
+
+    if name in {"OpenAIAuthenticationError", "AuthenticationError"} or any(
+        k in hay for k in ("invalid api key", "incorrect api key", "authentication", "invalid_api_key", "unauthorized")
+    ):
+        return "API Key 无效或已过期，请在「账户与设置」重新填写并保存。"
+    if getattr(exc, "status_code", None) == 402 or any(
+        k in hay for k in ("insufficient balance", "insufficient_balance", "insufficient_quota", "exceeded your current quota", "arrearage", "not enough balance")
+    ):
+        return "模型账户余额不足或配额已用完，请前往服务商控制台检查额度。"
+    if name in {"OpenAIModelNotFoundError", "NotFoundError"} or any(
+        k in hay for k in ("model not exist", "model_not_found", "invalid model", "does not exist", "no such model", "unknown model")
+    ):
+        return "模型名称不存在或当前账号无权限调用，请核对服务商支持的确切模型 ID（如 DeepSeek 为全小写 deepseek-flash / deepseek-v4-pro）。"
+    if any(k in hay for k in ("max_completion_tokens", "unknown field", "unrecognized request argument", "extra_forbidden")):
+        return "服务商拒绝了未识别的请求参数（如 max_completion_tokens），请检查兼容接口或更新 Harbor。"
+    if "reasoning_content" in hay:
+        return "思考模式多轮工具调用缺少 reasoning_content 字段，请使用原生 DeepSeek 服务商配置或非思考模型。"
+    if any(k in hay for k in ("tool_choice", "parallel_tool_calls", "does not support tools", "tools is not supported", "function calling")):
+        return "当前模型或中转接口不支持工具调用（Tool Calling / tool_choice），请更换支持工具调用的模型。"
+    if any(k in hay for k in ("content exists risk", "content_filter", "data_inspection_failed")):
+        return "请求内容触发了服务商安全审核拦截，请调整内容或更换模型重试。"
+    if name in {"OpenAIContextOverflowError", "OpenAIAPIContextOverflowError"} or any(
+        k in hay for k in ("context_length", "maximum context length", "prompt is too long", "exceeds the context window")
+    ):
+        return "输入上下文超出该模型最大长度限制，可尝试减少知识库引用或辩论轮次。"
+    if name in {"OpenAIRateLimitError", "RateLimitError"} or "rate_limit" in hay or "too many requests" in hay:
+        return "模型接口触发限流（429），请稍后重试。"
+    if safe_code:
+        return f"服务商返回错误标识：{safe_code}。请检查模型名称、额度、工具调用能力及 API 基地址。"
+    return "请检查模型名称、额度、工具调用能力及数据网络连接。"
+
+
 def worker_error(exc):
     """Do not expose exception text: provider errors may contain credentials."""
     if type(exc).__name__ in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError",
@@ -324,7 +404,7 @@ def worker_error(exc):
         detail = ("（" + module + "）") if (module.split(".")[0] in allowed
                   and re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.]{0,119}", module)) else ""
         return "TradingAgents 运行组件缺失" + detail + "。请修复或重新安装 Harbor 运行环境；这不是模型名称或 API Key 校验失败。"
-    return "TradingAgents 未完成（%s）。请检查模型名称、额度、工具调用能力及数据网络连接。" % type(exc).__name__
+    return "TradingAgents 未完成（%s）。%s" % (type(exc).__name__, _safe_error_hint(exc))
 
 
 if __name__ == "__main__":

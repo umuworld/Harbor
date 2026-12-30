@@ -215,11 +215,11 @@ const HarborSymbols = (() => {
     on(input,'keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();closeSuggestions();}else if(!suggestions.hidden&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();active=Math.max(0,Math.min(rows.length-1,active+(e.key==='ArrowDown'?1:-1)));highlight();suggestions.children[active]?.scrollIntoView?.({block:'nearest'});}else if(e.key==='Enter'&&!suggestions.hidden&&active>=0){e.preventDefault();choose(rows[active]);}});
     on(document,'pointerdown',e=>{if(!e.target.closest('.research-input-wrap'))closeSuggestions();});
     function history(list){const combined=new Map(list.map(r=>[r.id,r]));if(job)combined.set(job.id,job);archive=[...combined.values()].sort((a,b)=>b.created-a.created);const select=$('symbol-report-history'),value=job?.id||select.value;select.innerHTML='<option value="">选择专项研报</option>'+archive.map(r=>`<option value="${esc(r.id)}">${esc(r.inst)} · ${esc(r.date||date(r.created))} · ${esc(({complete:'已完成',failed:'未完成',canceled:'已取消'})[r.status]||'生成中')}</option>`).join('');if(archive.some(r=>r.id===value))select.value=value;controls();}
-    function progress(j){const reports=j.reports||{},stage=j.stage||'',names=['读取数据','分析师团队','多空辩论','交易员评估','风险评估','完成'];let index=0;
-      if(/开始研究|market_report|fundamentals_report|news_report|sentiment_report/.test(stage)||Object.keys(reports).length)index=1;
-      if(/research_|investment_plan/.test(stage)||reports.research_bull_history||reports.research_bear_history||reports.investment_plan)index=2;
-      if(stage==='trader_investment_plan'||reports.trader_investment_plan)index=3;
-      if(/risk_|final_trade_decision/.test(stage)||Object.keys(reports).some(k=>k.startsWith('risk_')))index=4;
+    function progress(j){const reports=j.reports||{},stage=j.stage||'',trail=[stage,...(j.events||[]).map(ev=>ev.stage||'')].join('\n'),names=['读取数据','分析师团队','多空辩论','交易员评估','风险评估','完成'];let index=0;
+      if(/开始研究|market_report|fundamentals_report|news_report|sentiment_report/.test(trail)||Object.keys(reports).length)index=1;
+      if(/research_|investment_plan/.test(trail)||reports.research_bull_history||reports.research_bear_history||reports.investment_plan)index=2;
+      if(/trader_investment_plan/.test(trail)||reports.trader_investment_plan)index=3;
+      if(/risk_|final_trade_decision/.test(trail)||Object.keys(reports).some(k=>k.startsWith('risk_')))index=4;
       if(j.status==='complete')index=5;
       $('research-progress-panel').hidden=false;$('research-steps').replaceChildren();for(const [i,name] of names.entries()){const el=document.createElement('li');el.className=i<index||j.status==='complete'?'done':i===index?(running()?'active':'halted'):'';if(i===index)el.setAttribute('aria-current','step');el.textContent=name;$('research-steps').append(el);}
       $('research-events').replaceChildren();for(const event of (j.events?.length?j.events:[{time:j.created,stage:j.stage}]).slice(-8)){const li=document.createElement('li');li.textContent=date(event.time)+' · '+(labels[event.stage]||event.stage);$('research-events').append(li);}

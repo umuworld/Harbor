@@ -799,6 +799,8 @@ class Engine:
         if endpoint.endswith("/chat/completions"):
             endpoint = endpoint[:-len("/chat/completions")]
         quick, deep = str(data.get("quick_model", "")).strip(), str(data.get("deep_model", "")).strip()
+        if provider in ("deepseek", "openai", "anthropic", "google", "qwen-cn", "glm-cn"):
+            quick, deep = quick.lower(), deep.lower()
         key = str(data.get("key", "")).strip()
         if not key and self.ai and self.ai.get("provider") == provider and self.ai.get("key"):
             key = self.ai["key"]

@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ta_worker import worker_error
+from ta_worker import effective_max_tokens, normalize_model_id, worker_error
 
 
 def test_missing_component_names_dependency_without_exposing_exception_text():
@@ -25,3 +25,42 @@ def test_connection_error_has_actionable_hint_without_raw_credentials():
     message = worker_error(error_type('Authorization: private'))
     assert '连接中断' in message and '已完成' in message
     assert 'private' not in message
+
+
+def test_deepseek_model_normalization_and_max_tokens_suppression():
+    assert normalize_model_id('deepseek', ' Deepseek-flash ') == 'deepseek-flash'
+    assert normalize_model_id('openai', 'GPT-5.6-Luna') == 'gpt-5.6-luna'
+    assert normalize_model_id('openai_compatible', 'MiniMax-M2.7') == 'MiniMax-M2.7'
+    assert effective_max_tokens('deepseek', 4096) is None
+    assert effective_max_tokens('qwen-cn', 4096) is None
+    assert effective_max_tokens('openai_compatible', 4096) is None
+    assert effective_max_tokens('openai', 4096) == 4096
+    assert effective_max_tokens('anthropic', 4096) == 4096
+    assert effective_max_tokens('google', 4096) == 4096
+
+
+def test_invalid_request_error_classifies_safe_hints_without_leaking_secrets():
+    BadReq = type('OpenAIInvalidRequestError', (Exception,), {})
+
+    e_model = BadReq('Model Not Exist; Bearer sk-secret-123')
+    msg_model = worker_error(e_model)
+    assert '模型名称不存在' in msg_model and 'sk-secret-123' not in msg_model
+
+    e_param = BadReq('Unknown field max_completion_tokens; Authorization: sk-secret-456')
+    msg_param = worker_error(e_param)
+    assert 'max_completion_tokens' in msg_param and 'sk-secret-456' not in msg_param
+
+    e_bal = BadReq('Insufficient Balance; token=sk-secret-789')
+    msg_bal = worker_error(e_bal)
+    assert '余额不足' in msg_bal and 'sk-secret-789' not in msg_bal
+
+    e_reason = BadReq('Missing reasoning_content field in assistant message')
+    assert 'reasoning_content' in worker_error(e_reason)
+
+    e_tool = BadReq('does not support tools for this model')
+    assert '工具调用' in worker_error(e_tool)
+
+    e_code = BadReq('raw secret body sk-never-leak')
+    e_code.body = {'error': {'code': 'invalid_request_error', 'message': 'sk-never-leak'}}
+    msg_code = worker_error(e_code)
+    assert 'invalid_request_error' in msg_code and 'sk-never-leak' not in msg_code
