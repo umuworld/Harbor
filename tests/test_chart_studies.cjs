@@ -1,0 +1,61 @@
+const assert=require('node:assert/strict'),fs=require('fs'),{JSDOM}=require('jsdom'),path=require('path');
+const root=path.resolve(__dirname,'../static'),math=require(root+'/chart.js');
+const rows=Array.from({length:320},(_,i)=>({t:Date.UTC(2026,10,1)+i*3600000,open:100+i*.1,close:101+i*.1,low:99+i*.1,high:103+i*.1,volume:100+i,confirmed:true}));
+assert.equal(math.vwap([{...rows[0],volume:0}])[0],null);
+assert.equal(math.vwap([rows[0],{...rows[1],t:rows[0].t+86400000}])[1],(rows[1].high+rows[1].low+rows[1].close)/3);
+assert.equal(math.kdj(rows).K.slice(0,8).every(x=>x===null),true);assert.equal(math.sar(rows).length,320);assert.ok(math.sar(rows).slice(2).every(Number.isFinite));assert.equal(math.layout(1000,580,4).panels.length,4);
+const dom=new JSDOM(fs.readFileSync(root+'/index.html','utf8'),{url:'http://localhost',runScripts:'outside-only'}),w=dom.window,d=w.document;
+w.ResizeObserver=class{observe(){}};w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
+const svg=d.getElementById('chart');Object.defineProperties(svg,{clientWidth:{value:1200},clientHeight:{value:800}});svg.getBoundingClientRect=()=>({left:0,top:0,width:1200,height:800});svg.setPointerCapture=()=>{};
+w.eval(fs.readFileSync(root+'/chart.js','utf8'));w.HarborChart.setData({instId:'BTC-USDT',period:'1H',environment:'live',candles:rows});
+assert.equal(d.querySelectorAll('.study-control').length,2);
+d.getElementById('toggle-indicators').click();assert.ok(d.getElementById('study-library').open);
+for(const b of [...d.querySelectorAll('#study-library-list .study-library-row .button')])if(b.textContent==='添加')b.click();
+d.querySelector('[data-study-category="副图"]').click();
+for(const b of [...d.querySelectorAll('#study-library-list .study-library-row .button')])if(b.textContent==='添加')b.click();
+assert.equal(d.querySelectorAll('.study-control').length,10);assert.ok(!svg.innerHTML.includes('NaN'));assert.match(svg.innerHTML,/KDJ/);assert.match(svg.innerHTML,/SAR|circle/);
+[...d.querySelectorAll('.study-control')].find(r=>r.textContent.startsWith('MA ')).querySelector('button[title="参数与颜色"]').click();d.getElementById('study-params').value='-3';d.getElementById('study-edit-form').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.ok(d.getElementById('study-edit-error').textContent);
+d.getElementById('study-params').value='10,60,120,256';d.getElementById('study-edit-form').dispatchEvent(new w.Event('submit',{cancelable:true}));assert.equal(d.getElementById('study-edit').open,false);
+const controls=[...d.querySelectorAll('.study-control')];controls[0].querySelector('button').click();assert.equal(d.querySelector('.study-control button').getAttribute('aria-pressed'),'false');
+d.getElementById('study-search').value='随机';d.getElementById('study-search').dispatchEvent(new w.Event('input'));assert.equal(d.querySelectorAll('.study-library-row').length,1);
+assert.equal(d.querySelectorAll('.drawing-palette button').length,8);assert.ok(d.getElementById('drawing-menu-trend').textContent.includes('水平射线'));
+assert.ok(w.localStorage.getItem('harbor.chart.studies.v2'));console.log('PASS: indicator formulas, four panels, full SVG rendering, library search, parameter validation, hide/persistence, tool groups and palette');
+const channel=[...d.querySelectorAll('.tool-submenu button')].find(b=>b.textContent.startsWith('平行通道'));channel.click();
+function point(x,y){svg.dispatchEvent(new w.MouseEvent('pointerdown',{clientX:x,clientY:y,bubbles:true}));}
+point(200,180);point(600,220);point(400,300);
+const drawings=JSON.parse(w.localStorage.getItem('harbor.drawings.v1:live:BTC-USDT:1H'));assert.equal(drawings.at(-1).type,'channel');assert.equal(drawings.at(-1).points.length,3);assert.ok(!svg.innerHTML.includes('NaN'));console.log('PASS: three-point parallel channel persists correctly');
+// Every configured drawing type creates persisted coordinates and finite SVG.
+assert.equal(math.toolGroupsConfig.length,5);
+w.prompt=()=>'<script>annotation</script>';w.confirm=()=>true;
+const drawingKey='harbor.drawings.v1:live:BTC-USDT:1H';
+for(const item of math.toolGroupsConfig.flatMap(g=>g.items).filter(t=>t.anchors!==0)){
+ const button=[...d.querySelectorAll('.tool-submenu button')].find(b=>b.textContent.startsWith(item.name+'  '));assert.ok(button,item.id);button.click();
+ point(210,100);if(item.anchors!==1)point(460,140);if(item.anchors===3||item.anchors===-1)point(340,200);
+ if(item.anchors===-1)svg.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+ const stored=JSON.parse(w.localStorage.getItem(drawingKey));assert.equal(stored.at(-1).type,item.id);assert.ok(svg.querySelector('[data-shape="'+stored.at(-1).id+'"]'),item.id);assert.ok(!svg.innerHTML.includes('NaN'),item.id);
+}
+assert.equal(svg.querySelectorAll('script').length,0);
+const control=id=>[...d.querySelectorAll('[data-control]')].find(b=>b.dataset.control===id);
+control('lock').click();const beforeLocked=w.localStorage.getItem(drawingKey);control('removeAll').click();assert.equal(w.localStorage.getItem(drawingKey),beforeLocked);control('lock').click();
+control('hide').click();assert.equal(svg.querySelectorAll('[data-shape]').length,0);control('hide').click();assert.ok(svg.querySelector('[data-shape]'));
+control('magnet').click();const horizontal=[...d.querySelectorAll('.tool-submenu button')].find(b=>b.textContent.startsWith('水平线  '));horizontal.click();point(400,150);const snapped=JSON.parse(w.localStorage.getItem(drawingKey)).at(-1).points[0];const candle=rows.find(r=>r.t===snapped.t);assert.ok(candle);assert.ok([candle.open,candle.close,candle.high,candle.low].includes(snapped.p));control('magnet').click();
+control('removeAll').click();assert.equal(JSON.parse(w.localStorage.getItem(drawingKey)).length,0);d.getElementById('drawing-undo').click();assert.ok(JSON.parse(w.localStorage.getItem(drawingKey)).length>0);
+const trRows=[{high:10,low:6,close:8},{high:14,low:9,close:12},{high:15,low:10,close:13},{high:18,low:12,close:17}];assert.deepEqual(math.atr(trRows,3),[null,null,5,16/3]);
+assert.equal(math.layout(1000,800,5).panels.length,5);
+console.log('PASS: all drawing definitions, finite geometry, annotations escaping, magnet OHLC, lock/hide/remove/undo, ATR reference values');
+// Popovers are exclusive and close on outside pointerdown, selection or Escape.
+const more=[...d.querySelectorAll('.tool-more')],menus=[...d.querySelectorAll('.tool-submenu')];
+const opened=()=>menus.filter(m=>!m.hidden).length;
+const down=target=>target.dispatchEvent(new w.MouseEvent('pointerdown',{bubbles:true}));
+more[0].click();assert.equal(opened(),1);assert.equal(more[0].getAttribute('aria-expanded'),'true');
+more[1].click();assert.equal(opened(),1);assert.equal(menus[0].hidden,true);assert.equal(more[0].getAttribute('aria-expanded'),'false');
+down(menus[1]);assert.equal(opened(),1,'Inside menu stays open');
+menus[1].querySelectorAll('button')[1].click();assert.equal(opened(),0);assert.equal(more[1].getAttribute('aria-expanded'),'false');
+more[0].click();down(svg);assert.equal(opened(),0,'Chart closes menu');
+more[0].click();down(d.getElementById('chart-period'));assert.equal(opened(),0,'Top bar closes menu');
+more[0].click();more[0].click();assert.equal(opened(),0,'Same trigger toggles closed');
+more[0].click();const hex=d.getElementById('drawing-hex');hex.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.equal(opened(),0);assert.equal(d.activeElement,more[0],'Escape restores trigger focus even from input');
+more[0].click();const style=d.querySelector('.drawing-style-menu');style.querySelector('summary').click();assert.equal(opened(),0);assert.equal(style.open,true);more[2].click();assert.equal(style.open,false);assert.equal(opened(),1);
+w.dispatchEvent(new w.PageTransitionEvent('pagehide',{persisted:true}));down(d.body);assert.equal(opened(),0,'BFCache keeps listeners available');
+more[0].click();w.HarborChart.destroy();assert.equal(opened(),0);more[0].click();assert.equal(opened(),0,'Destroyed controller removes trigger listeners');
+console.log('PASS: single popover, outside click, selection, input Escape, focus, styles exclusivity, BFCache and teardown');

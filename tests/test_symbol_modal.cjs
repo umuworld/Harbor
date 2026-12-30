@@ -1,0 +1,22 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),{JSDOM}=require('jsdom');
+const dom=new JSDOM(fs.readFileSync(require.resolve('../static/index.html'),'utf8'),{url:'http://localhost',runScripts:'outside-only'}),w=dom.window,d=w.document;
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
+w.eval(fs.readFileSync(require.resolve('../static/symbol-search.js'),'utf8')+'\nwindow.HS=HarborSymbols');
+const rows=[{id:'us:NVDA',symbol:'NVDA',market:'us',name:'英伟达',exchange:'NASDAQ',aliases:'yingweida ywd',currency:'USD'},{id:'cn:600519.SS',symbol:'600519.SS',market:'cn',name:'贵州茅台',aliases:'guizhoumaotai gzmt',exchange:'SSE',currency:'CNY'}];
+let picks=[],analyses=[],calls=[],pending=[];
+const api=async(path)=>{calls.push(path);if(path.startsWith('symbol-quotes'))return rows.map(r=>({...r,price:100,change:1.2,quoteTime:Date.now()}));return {items:rows,warnings:[]};};
+const search=w.HS.createSearch({api,pick:async r=>picks.push(r),analyze:async r=>analyses.push(r),current:()=>null,context:()=>'',toast:()=>{},esc:s=>String(s)});
+const tick=()=>new Promise(r=>setTimeout(r,5)),key=(el,k)=>el.dispatchEvent(new w.KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));
+(async()=>{
+ assert(w.HS.matches(rows[0],'ywd'));assert(w.HS.matches(rows[1],'600519'));
+ d.getElementById('instrument-open').click();await tick();assert(d.getElementById('instrument-dialog').open);assert.equal(d.activeElement.id,'instrument-search');
+ d.querySelector('.symbol-analyze').click();await tick();assert.equal(analyses.length,1);assert.equal(picks.length,0);assert(!d.getElementById('instrument-dialog').open);
+ search.open();await tick();key(d.getElementById('instrument-search'),'ArrowDown');key(d.getElementById('instrument-search'),'Enter');await tick();assert.equal(picks.at(-1).symbol,'600519.SS');
+ search.open();await tick();d.querySelector('.instrument-star').click();d.getElementById('instrument-favorites').click();await tick();assert.equal(d.querySelectorAll('.symbol-row').length,1);
+ key(d.getElementById('instrument-search'),'Escape');assert(!d.getElementById('instrument-dialog').open);
+ key(d.body,'/');await tick();assert(d.getElementById('instrument-dialog').open);d.body.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));assert(!d.getElementById('instrument-dialog').open);
+ const field=d.getElementById('okx-key');key(field,'/');assert(!d.getElementById('instrument-dialog').open);
+ search.open();await tick();d.querySelector('[data-symbol-market="all"]').click();await tick();const count=calls.length,input=d.getElementById('instrument-search');
+ for(const value of ['n','nv','nvda']){input.value=value;input.dispatchEvent(new w.Event('input'));}await tick();assert.equal(calls.length,count);await new Promise(r=>setTimeout(r,330));assert.equal(calls.filter(p=>p.includes('q=nvda')).length,1);
+ search.destroy();console.log('Symbol modal: separate actions, pinyin matching, favorites, keyboard, outside close, focus and debounce passed');w.close();
+})().catch(e=>{console.error(e);process.exitCode=1;w.close();});

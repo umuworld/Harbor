@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harbor · 本地交易工作台</title><link rel="stylesheet" href="/style.css"><script src="/chart.js" defer></script><script src="/app.js" defer></script></head>
+<body class="chart-page">
+<aside class="sidebar">
+  <a class="brand" href="#overview"><span class="brand-icon">h<span>·</span></span><span>harbor<span class="brand-sub">TradingAgents 本地工作台</span></span></a>
+  <div class="workspace-label">WORKSPACE <span>01</span></div>
+  <nav aria-label="主导航">
+    <button class="nav active" data-page="overview" data-short="看盘" title="市场总览"><span class="nav-icon">◫</span>市场总览</button>
+    <button class="nav" data-page="briefing" data-short="资讯" title="每日资讯"><span class="nav-icon">▤</span>每日资讯<span class="nav-tag">日报</span></button>
+    <button class="nav" data-page="knowledge" data-short="知识库" title="RAG 投研知识库"><span class="nav-icon">❖</span>知识库<span class="nav-tag">RAG</span></button>
+    <button class="nav" data-page="manual" data-short="确认交易" title="确认交易"><span class="nav-icon">↗</span>确认交易<span class="nav-tag">手动</span></button>
+    <button class="nav" data-page="auto" data-short="自动交易" title="自动交易"><span class="nav-icon">⏣</span>自动交易<span class="dot" id="nav-auto-dot"></span></button>
+    <button class="nav" data-page="records" data-short="记录" title="订单与记录"><span class="nav-icon">≡</span>订单与记录</button>
+    <button class="nav" data-page="settings" data-short="设置" title="账户与设置"><span class="nav-icon">⚙</span>账户与设置</button>
+  </nav>
+  <div class="sidebar-bottom"><div class="local-indicator"><span class="dot green"></span>仅运行在这台 Mac</div><p>你的账户。你的规则。<br>每一步，都由你掌握。</p><div class="version">TRADINGAGENTS SHELL <span>0.6</span></div></div>
+</aside>
+<div class="shell">
+<header><div class="breadcrumb">工作台 <span>/</span> <b id="page-title">市场总览</b></div><div class="header-right"><span id="env-pill" class="pill">未连接账户</span><span id="clock"></span></div></header>
+<main>
+<section class="page active" id="overview" aria-label="行情工作台">
+  <div class="stats-grid">
+    <article class="stat"><span>账户资产估值</span><h2 id="equity">— <small>USD</small></h2><p id="equity-note">连接后读取交易账户</p></article>
+    <article class="stat"><span>当前持仓</span><h2 id="position-count">— <small>个品种</small></h2><p>现货与合约分别展示</p></article>
+    <article class="stat"><span>自动交易</span><h2 id="auto-stat" class="muted-title">未启用</h2><p id="auto-stat-note"><span class="dot"></span>由你决定何时开始</p></article>
+    <article class="stat"><span>订单执行通道</span><h2 id="execution-stat">未连接</h2><p id="execution-note">OKX · 等待账户连接</p></article>
+  </div>
+  <div class="overview-grid">
+    <article class="panel market-panel"><div class="panel-head chart-header">
+      <div class="market-picker"><select id="watch-type" aria-label="观察产品类型"><option value="SPOT">现货</option><option value="SWAP">永续</option></select><select id="watch-inst" aria-label="观察产品"><option value="BTC-USDT">BTC-USDT</option><option value="ETH-USDT">ETH-USDT</option><option value="XAUT-USDT">XAUT-USDT</option></select><button type="button" id="instrument-open" class="instrument-open" aria-haspopup="dialog" aria-controls="instrument-dialog" hidden><span aria-hidden="true">⌕</span><b id="instrument-current">BTC-USDT</b><span class="instrument-chevron" aria-hidden="true">⌄</span></button><button class="icon-button" id="refresh-market" aria-label="刷新行情" title="刷新行情">↻</button></div>
+      <div class="chart-toolbar"><label class="period-label"><select id="chart-period" aria-label="K线周期"><option value="1m">1 分钟</option><option value="5m">5 分钟</option><option value="15m">15 分钟</option><option value="1H" selected>一小时</option><option value="4H">四小时</option><option value="1Dutc">一日</option><option value="3Dutc">三日</option><option value="1Wutc">一周</option><option value="1Mutc">一月</option></select></label><button id="toggle-indicators" aria-expanded="false" aria-controls="indicator-drawer">指标与画线 ☷</button></div>
+      <div class="quote"><h2 id="market-price">—</h2><span id="market-change" class="pill">等待行情</span><span id="live-feed-pill" class="pill live-pill" title="免费实时行情通道状态"><i class="live-dot" aria-hidden="true"></i><span id="live-feed-text">等待同步</span></span></div>
+      <button id="toggle-chat" aria-expanded="false" aria-controls="chat-drawer">AI 决策追问</button><button id="chart-expand" title="隐藏导航与账户状态，只保留图表">全屏看盘</button>
+    </div>
+    <aside id="indicator-drawer" class="indicator-drawer hidden" aria-label="指标侧栏"><div class="indicator-heading"><b>技术指标</b><button id="close-indicators" aria-label="收起指标侧栏">×</button></div><p class="indicator-intro">指标在顶部指标库中管理；下方可选择和删除已有画线。</p><div id="indicator-content"><div class="indicator-options hidden"><label><input id="ind-ma" type="checkbox" checked> MA <input id="ma-periods" value="10,60,120,256" aria-label="MA周期，逗号分隔"></label><label><input id="ind-ema" type="checkbox"> EMA <input id="ema-periods" value="20,50" aria-label="EMA周期，逗号分隔"></label><label><input id="ind-boll" type="checkbox"> 布林带 20 / 2</label><label><input id="ind-volume" type="checkbox" checked> 成交量</label><label><input id="ind-rsi" type="checkbox"> RSI 14</label><label><input id="ind-macd" type="checkbox"> MACD 12 / 26 / 9</label><button id="apply-indicators">应用指标</button></div><p>均线周期支持 2–300，逗号分隔。数据不足时不绘制；当前未收盘 K 线及指标会随行情变化。</p><h4>当前指标数值</h4></div><h4 class="object-heading">已保存画线</h4><div id="drawing-list" class="drawing-list" aria-label="已保存画线"></div>
+</aside>
+    <div class="drawing-tools" aria-label="画线工具"><button data-tool="select" data-icon="⌖" class="active" title="选择 / 移动" aria-label="选择 / 移动">选择 / 移动</button><button data-tool="trend" data-icon="╱" title="趋势线" aria-label="趋势线">趋势线</button><button data-tool="ray" data-icon="↗" title="趋势射线" aria-label="趋势射线">趋势射线</button><button data-tool="horizontal" data-icon="―" title="水平线" aria-label="水平线">水平线</button><button data-tool="vertical" data-icon="│" title="垂直线" aria-label="垂直线">垂直线</button><button data-tool="fib" data-icon="≋" title="斐波那契回撤" aria-label="斐波那契回撤">斐波那契回撤</button><button data-tool="rect" data-icon="▭" title="矩形区域" aria-label="矩形区域">矩形区域</button><label>线色 <input id="drawing-color" type="color" value="#FFD700"></label><label>线宽 <select id="drawing-width" aria-label="画线粗细"><option value="1">细</option><option value="1.5" selected>标准</option><option value="2">中等</option><option value="3">粗</option><option value="4">更粗</option></select></label><button id="drawing-hide">隐藏画线</button><button id="drawing-undo">撤销</button><button id="drawing-delete">删除选中</button></div>
+    <div class="pro-chart"><div id="chart-study-strip" class="chart-study-strip" aria-label="图表指标图例"></div><svg id="chart" viewBox="0 0 1000 580" role="img" aria-label="可交互的多市场 K线图，使用工具在图中画线" tabindex="0"></svg><div id="chart-empty" class="chart-empty"><b>选择周期，刷新 OKX 行情</b><p>公开行情无需密钥。连接后使用当前账户的产品列表。</p></div></div>
+<div class="chart-bottom">    <div class="chart-navigation"><button id="chart-left">← 更早</button><button id="chart-zoom-in">放大 ＋</button><button id="chart-zoom-out">缩小 −</button><button id="chart-right">更近 →</button><button id="chart-reset">回到最新</button><button id="drawing-count" title="打开侧栏查看保存的图形">0 个图形</button></div><span id="chart-history-status" class="chart-history-status" role="status" aria-live="polite">向左查看更早行情</span><p id="chart-hint" class="help">选工具后点击图表；双点工具依次选起点和终点。选择模式可拖动图形和端点，拖动空白平移，滚轮缩放。Esc 取消，Delete 删除。</p>    <div class="chart-meta"><span id="chart-caption">一小时 · 北京时间（UTC+8） · 等待行情</span><span id="quote-time">尚未获取数据</span></div>
+    <div class="market-footer"><div><span class="dot green"></span><span id="market-source">数据源：OKX 公共行情</span></div><button class="text-button" data-go="manual">研究与交易 →</button></div></div></article>
+</div>
+    <article class="panel mode-panel"><div class="panel-head"><div><span class="eyebrow">YOUR CONTROL</span><h3>两种模式，各有边界</h3></div></div><button class="mode-card" data-go="manual"><span class="mode-icon">↗</span><div><b>确认后下单</b><p>查看方案，逐笔确认，再执行。</p><span class="mode-link">进入确认交易 →</span></div></button><button class="mode-card auto-mode" data-go="auto"><span class="mode-icon">⏣</span><div><b>全自动下单 <span class="small-tag" id="auto-card-label">已关闭</span></b><p>只在你启用的规则与额度内执行。</p><span class="mode-link">配置自动策略 →</span></div></button><div class="mode-footnote">两种模式共用账户交易限制。</div></article>
+</section>
+
+<section class="page" id="briefing">
+  <div class="page-heading"><div><div class="eyebrow">YOUR DAILY MARKET BRIEF</div><h1>每天，看懂市场新动态<span class="accent">。</span></h1><p>加密货币、黄金，以及美国、韩国、日本、中国股市，一站阅读。</p></div><span class="pill" id="briefing-today">北京时间</span></div>
+  <nav class="briefing-mode-tabs" aria-label="报告类型"><button data-briefing-mode="daily" aria-pressed="true">每日资讯</button><button data-briefing-mode="symbol" aria-pressed="false">标的专项研报</button></nav>
+  <div class="briefing-layout" id="daily-workspace">
+    <aside class="panel briefing-settings"><div class="panel-head"><h3>今日关注</h3><span class="eyebrow">01 / TOPICS</span></div>
+      <p class="help">选择关注的市场，点击生成今天的报告。</p>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="BTC-USD" checked><span><b>加密货币</b><small>BTC 与加密市场新闻</small></span><span class="topic-symbol">₿</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="XAUT-USD" checked><span><b>黄金</b><small>黄金市场背景 / XAUT</small></span><span class="topic-symbol">Au</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="SPY" checked><span><b>美股</b><small>标普 500 与美股大盘</small></span><span class="topic-symbol">↗</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="^KS11" checked><span><b>韩国股市</b><small>KOSPI 与韩国市场</small></span><span class="topic-symbol topic-country">KR</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="^N225" checked><span><b>日本股市</b><small>日经 225 与日本市场</small></span><span class="topic-symbol topic-country">JP</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="000001.SS" checked><span><b>中国股市 · A 股</b><small>上证综指与 A 股动态</small></span><span class="topic-symbol topic-country">CN</span></label>
+      <label class="briefing-topic"><input type="checkbox" name="briefing-topic" value="^HSI"><span><b>港股市场 · 恒指</b><small>恒生指数、港股科技与南向资金</small></span><span class="topic-symbol topic-country">HK</span></label>
+      <button id="generate-briefing" class="button primary">生成今日资讯 →</button>
+      <p class="help" id="briefing-model-note">使用已配置的 TradingAgents 模型，生成需要数分钟并产生模型费用。</p><p class="help">选择的市场越多，生成时间和模型用量越多。各地数据覆盖可能不同，缺失时会在报告中说明。</p><button class="text-button" data-go="settings">配置模型 →</button>
+      <div class="briefing-history-block"><h3>历史报告</h3><label>按生成日期查看<select id="briefing-history"><option value="">暂无已生成的资讯</option></select></label><p class="help">报告保存在本机。每天手动生成，可重新生成更新内容。</p></div>
+    </aside>
+    <article class="panel briefing-report"><div class="panel-head"><div><span class="eyebrow">DAILY BRIEFING</span><h3 id="briefing-title">你的每日资讯</h3></div><span class="pill" id="briefing-status">尚未生成</span></div>
+      <div class="briefing-info"><span id="briefing-meta">由 TradingAgents 原版新闻分析师整理。</span><div class="report-export-bar"><button class="text-button hidden" id="briefing-export-md" type="button">导出 Markdown</button><button class="text-button hidden" id="briefing-print" type="button">打印 / PDF</button><button class="text-button hidden" id="cancel-briefing">取消生成</button></div></div>
+      <div id="briefing-progress" class="help" aria-live="polite"></div>
+      <nav id="briefing-tabs" class="briefing-tabs" aria-label="资讯分类"></nav>
+      <div id="briefing-empty" class="briefing-empty"><span class="briefing-empty-icon">▤</span><h2>把重要资讯，放在一起。</h2><p>选择关注的市场，生成今天的资讯报告。<br>这里会保留新闻分析、来源链接与风险提示。</p><div class="briefing-outline"><span>市场动态</span><span>事件影响</span><span>值得关注</span></div></div>
+      <div id="briefing-body" class="briefing-body hidden"></div>
+      <div class="briefing-footnote">黄金板块使用黄金市场新闻作为背景，不代表 XAUT 的实时价格或代币专属消息。资讯仅供阅读，不会触发下单。</div>
+    </article>
+  </div>
+  <article id="symbol-research-workspace" class="panel briefing-report symbol-report-workspace hidden">
+    <div class="panel-head"><div><span class="eyebrow">TAURICRESEARCH / TRADINGAGENTS · LANGGRAPH MULTI-AGENT + RAG</span><h2 id="symbol-report-title">标的专项研报</h2></div><span id="symbol-report-status" class="pill">尚未生成</span></div>
+    <div class="ta-arch-banner" aria-label="TradingAgents 多智能体架构"><span>1. 并行分析师（技术 / 基本面 / 新闻 / 情绪）+ Memory Log + RAG 证据</span><span>→</span><span>2. 多空辩论与研究经理</span><span>→</span><span>3. 交易员</span><span>→</span><span>4. 三方风控</span><span>→</span><span>5. 组合经理裁决</span></div>
+    <form id="symbol-research-form" class="research-create" novalidate>
+      <div class="research-create-heading"><div><span class="eyebrow">NEW RESEARCH</span><h3>新建研报</h3></div><span class="research-time-note">1 小时周期 · 通常需数分钟</span></div>
+      <label class="research-field-label" for="research-market">选择市场</label>
+      <select id="research-market" aria-label="专项研报市场"><option value="crypto">加密货币 · Crypto</option><option value="us">美股 · US</option><option value="cn">A 股 · CN（主板/创业/科创）</option><option value="hk">港股 · HK（HKEX）</option><option value="commodity">黄金 / 大宗 · Commodity</option></select>
+      <div class="research-input-row"><div class="research-input-wrap"><label for="research-symbol">标的代码或名称</label><div class="research-search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input id="research-symbol" autocomplete="off" maxlength="80" placeholder="输入 BTC-USDT、比特币或拼音" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="research-suggestions"></div><div id="research-suggestions" class="research-suggestions" role="listbox" aria-label="匹配标的" hidden></div></div><button id="research-generate" class="button primary" type="submit">开始生成专项研报 <span aria-hidden="true">→</span></button></div>
+      <div id="research-quick-picks" class="research-quick-picks" aria-label="常用标的"></div>
+      <p id="research-input-status" class="help" role="status">输入代码、中文名称或拼音，也可以点击常用标的。</p><p id="research-form-error" class="research-form-error" role="alert" hidden></p>
+      <p class="help research-cost-note">使用已配置的 TradingAgents 模型。每次生成会产生模型费用；实际时间取决于数据源与模型服务。</p>
+    </form>
+    <div class="research-history-area"><label for="symbol-report-history">历史报告</label><select id="symbol-report-history"><option value="">选择专项研报</option></select></div>
+    <p id="symbol-report-meta" class="help">生成后的报告会自动保存在本机，可从历史记录重新打开。</p>
+    <section id="research-progress-panel" class="research-progress-panel" aria-label="Agent 生成进度" hidden><ol id="research-steps" class="research-steps"></ol><details><summary>查看 Agent 状态记录</summary><ol id="research-events" class="research-events"></ol></details></section>
+    <div id="symbol-report-progress" class="help" role="status"></div><div class="actions"><button id="symbol-report-cancel" class="button" hidden>取消生成</button><button id="symbol-report-retry" class="button" hidden>重新生成</button><button id="symbol-report-export-md" class="button" type="button" hidden>导出 Markdown (.md)</button><button id="symbol-report-print" class="button" type="button" hidden>打印 / 导出 PDF</button></div>
+    <p id="symbol-report-conclusion" class="symbol-conclusion" hidden></p><p id="symbol-report-evidence" class="help"></p>
+    <nav id="symbol-report-sections" class="briefing-tabs" aria-label="研报章节"></nav><div id="symbol-report-body" class="briefing-body"><div class="research-empty"><span aria-hidden="true">▤</span><h3>从一个标的，开始深入研究</h3><p>选择市场并输入代码，团队将依次分析量价、新闻、情绪与风险，汇总多空观点。</p></div></div>
+    <p class="briefing-footnote">专项研报仅用于研究，不提交订单。股票/期货行情可能延迟；公司财报不适用于加密资产与商品期货。结论允许中性或需复核。</p>
+  </article>
+</section>
+
+<section class="page" id="knowledge" aria-label="RAG 投研知识库">
+  <div class="page-heading">
+    <div>
+      <div class="eyebrow">HYBRID RAG KNOWLEDGE BASE · SQLITE-VEC + FTS5</div>
+      <h1>投研知识库与检索调试<span class="accent">。</span></h1>
+      <p>上传本地 PDF / Markdown / TXT 研报与交易纪律，自动沉淀历史资讯与 TradingAgents 决策记忆，驱动秒级追问与多智能体辩论。</p>
+    </div>
+    <div class="rag-head-actions">
+      <span id="rag-mode-pill" class="pill">FTS5 中文 BM25 关键词检索</span>
+      <button id="rag-seed-demo" class="button" type="button">导入示范资料</button>
+      <button id="rag-sync-history" class="button primary" type="button">↻ 同步历史研报与记忆</button>
+    </div>
+  </div>
+  <div class="rag-stats-bar">
+    <article class="stat"><span>知识库文档</span><h2 id="rag-stat-docs">0</h2><p>支持本地上传、每日资讯、专项研报与记忆</p></article>
+    <article class="stat"><span>已建索引分块</span><h2 id="rag-stat-chunks">0</h2><p>按章节 / PDF 页码滑窗切分并带重叠</p></article>
+    <article class="stat"><span>向量覆盖率</span><h2 id="rag-stat-vec">0%</h2><p>sqlite-vec 余弦检索，离线自动降级 FTS5</p></article>
+    <article class="stat"><span>向量模型设置</span><h2 class="muted-title rag-stat-link"><button class="text-button" data-go="settings">配置 Embedding / 构建向量 →</button></h2><p>支持 OpenAI / 通义千问 / 本机 Ollama</p></article>
+  </div>
+  <div class="rag-grid">
+    <aside class="panel rag-col rag-col-docs">
+      <div class="panel-head"><h3>01 / 资料导入与管理</h3><span class="step-number">INGEST</span></div>
+      <div id="rag-dropzone" class="rag-dropzone" tabindex="0" role="button" aria-label="点击或拖拽上传 PDF、Markdown、TXT 文件">
+        <b>拖拽或点击上传本地资料</b>
+        <small>支持 PDF（自动逐页提取文字）、Markdown、TXT、CSV · 单文件 ≤ 10MB</small>
+        <input id="rag-file-input" type="file" accept=".pdf,.md,.markdown,.txt,.csv" hidden>
+      </div>
+      <div class="rag-upload-meta">
+        <input id="rag-upload-title" placeholder="自定义标题（可选，默认取文件名）" maxlength="120">
+        <div class="form-row">
+          <input id="rag-upload-symbol" placeholder="关联标的如 NVDA / BTC-USDT" maxlength="40">
+          <select id="rag-upload-market" aria-label="文档关联市场"><option value="all">全市场通用</option><option value="crypto">加密货币</option><option value="us">美股</option><option value="cn">A 股</option><option value="hk">港股</option><option value="commodity">黄金 / 大宗</option></select>
+        </div>
+      </div>
+      <p id="rag-upload-status" class="help rag-upload-status" role="status"></p>
+      <details class="rag-note-details">
+        <summary>或直接粘贴一段交易笔记 / 研报摘录</summary>
+        <form id="rag-note-form" class="rag-note-form">
+          <input id="rag-note-title" placeholder="笔记标题，例如：NVDA Q4 财报要点" maxlength="120">
+          <textarea id="rag-note-content" rows="4" placeholder="粘贴 Markdown 或纯文本内容…"></textarea>
+          <button class="button" type="submit">保存笔记并建立索引</button>
+        </form>
+      </details>
+      <div class="rag-filter-row">
+        <div class="rag-source-tabs" role="group" aria-label="按来源筛选">
+          <button type="button" data-rag-source="all" aria-pressed="true">全部</button>
+          <button type="button" data-rag-source="upload" aria-pressed="false">上传</button>
+          <button type="button" data-rag-source="briefing" aria-pressed="false">资讯/记忆</button>
+          <button type="button" data-rag-source="symbol_report" aria-pressed="false">专项</button>
+          <button type="button" data-rag-source="demo" aria-pressed="false">示范</button>
+        </div>
+        <input id="rag-doc-filter" type="search" placeholder="筛选标题、标的或文件名…">
+      </div>
+      <div id="rag-doc-list" class="rag-doc-list" aria-label="知识库文档列表"></div>
+    </aside>
+
+    <section class="panel rag-col rag-col-chunks">
+      <div class="panel-head">
+        <div><span class="eyebrow">CHUNK INSPECTOR</span><h3 id="rag-inspector-title">选择左侧文档预览分块</h3></div>
+      </div>
+      <p id="rag-inspector-meta" class="help">展示每个分块的章节/页码、字数与向量化状态。</p>
+      <div id="rag-chunk-list" class="rag-chunk-list"></div>
+    </section>
+
+    <section class="panel rag-col rag-col-search">
+      <div class="panel-head">
+        <div><span class="eyebrow">RETRIEVAL PLAYGROUND</span><h3>实时混合检索调试</h3></div>
+        <span class="step-number">RRF</span>
+      </div>
+      <form id="rag-search-form" class="rag-search-form">
+        <input id="rag-search-input" type="search" placeholder="输入检索问题，验证召回片段与混合得分…" maxlength="500">
+        <div class="rag-search-controls">
+          <input id="rag-search-symbol" placeholder="优先标的（可选，如 BTC-USDT）" maxlength="40">
+          <select id="rag-search-topk" aria-label="返回条数"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="8">Top 8</option></select>
+          <button class="button primary" type="submit">执行检索</button>
+        </div>
+      </form>
+      <div class="rag-sample-queries" aria-label="示例检索问题">
+        <button type="button" data-rag-sample="斐波那契 0.786 回撤位失效条件">斐波那契 0.786 失效</button>
+        <button type="button" data-rag-sample="单笔仓位上限与止损纪律">仓位与止损纪律</button>
+        <button type="button" data-rag-sample="A股科创板涨跌幅与T+1交易制度">A股涨跌幅与T+1</button>
+        <button type="button" data-rag-sample="实际利率对黄金和英伟达估值影响">利率与跨市场联动</button>
+      </div>
+      <p id="rag-search-meta" class="help" role="status">输入问题测试 sqlite-vec + FTS5 混合检索得分拆解与关键词高亮。</p>
+      <div id="rag-search-results" class="rag-search-results"></div>
+    </section>
+  </div>
+</section>
+
+<section class="page" id="manual">
+  <div class="page-heading"><div><div class="eyebrow">REVIEW. CONFIRM. EXECUTE.</div><h1>每笔交易，亲自确认。</h1><p>分析帮助你判断，订单始终由你确认后提交。</p></div><span class="pill">限价 IOC · 未成交部分立即撤销</span></div>
+  <div class="two-col"><article class="panel"><div class="panel-head"><h3>研究与下单</h3><span class="step-number">01</span></div><form id="order-form">
+    <div class="form-row"><label>产品类型<select id="manual-type"><option value="SPOT">现货 · USDT</option><option value="SWAP">永续 · USDT 逐仓</option></select></label><label>交易产品<select id="manual-inst"><option value="BTC-USDT">BTC-USDT</option><option value="ETH-USDT">ETH-USDT</option><option value="XAUT-USDT">XAUT-USDT</option></select></label></div>
+    <div class="form-row"><label>交易方向<select id="order-side"><option value="buy">买入 / 做多 / 平空</option><option value="sell">卖出 / 做空 / 平多</option></select></label><label>名义金额 · USDT<input id="order-amount" type="number" min="0" step="any" placeholder="填写本笔交易金额" required></label></div>
+    <label class="checkbox"><input id="order-reduce" type="checkbox">合约只减仓（平多或平空时勾选）</label><p class="help">合约金额指总敞口，不是保证金。第一版支持逐仓、单向持仓；不自动修改 OKX 杠杆设置。</p>
+    <div class="actions"><button type="button" class="button" id="analyze">运行 TradingAgents</button><button type="submit" class="button primary">预览订单 →</button></div>
+  </form></article><article class="panel"><div class="panel-head"><h3>当前交易边界</h3><span class="step-number">02</span></div><div id="limits-summary" class="detail-list"></div><div class="callout">预览有效期 30 秒。下单前重新核对价格、持仓和额度；订单内容发生变化需要再次确认。</div><button class="text-button" data-go="settings">修改交易限制 →</button></article></div>
+  <article class="panel report-panel"><div class="panel-head"><div><span class="eyebrow">RESEARCH DESK</span><h3>研究报告</h3></div><span class="pill" id="report-kind">尚未生成</span></div><label class="research-history">分析记录 · 包括自动区<select id="research-history"><option value="">选择已生成或进行中的分析</option></select></label><div class="research-controls"><span id="research-stage">等待运行</span><button class="text-button hidden" id="cancel-research">取消本次分析</button></div><div class="agent-pipeline" id="agent-pipeline"><span>行情 / 新闻 / 情绪</span><span>多空研究</span><span>研究经理</span><span>交易员</span><span>风险辩论</span><span>组合经理</span></div><div id="research-meta" class="help">每次分析真实调用 TradingAgents 原版工作流，通常需要数分钟，并产生模型费用。</div><div class="report-layout"><nav id="report-tabs" aria-label="原版报告章节"></nav><div id="report" class="report">先在账户与设置配置模型，再点击「运行 TradingAgents」。<br><br>这里展示原版各角色的报告、辩论记录与最终评级，不配置模型时不会生成替代分析。</div></div><div class="actions"><button class="button primary hidden" id="use-research">按原版决策填写交易方向</button><span class="help" id="research-trade-note">报告不会自行下单。</span></div></article>
+</section>
+
+<section class="page" id="auto">
+  <div class="page-heading"><div><div class="eyebrow">AUTOMATION, ON YOUR TERMS</div><h1>你的规则，自动执行。</h1><p>独立启用，明确额度。程序重启后需要重新开启。</p></div><span id="auto-page-badge" class="pill">自动交易关闭</span></div>
+  <div class="notice amber"><span class="notice-icon">◷</span><div><b>运行依赖这台电脑保持开机、联网且不休眠</b><p>原版评级会经过额度校验后执行。此版本不自动挂交易所止损单；关闭程序不会关闭平台持仓。</p></div></div>
+  <div class="two-col"><article class="panel"><div class="panel-head"><h3>策略配置</h3><span class="pill">原版 TradingAgents 决策</span></div><div class="strategy-description"><b>定时运行 TradingAgents 原版</b><p>每轮完整运行分析师、多空研究、交易员和风控团队，读取组合经理的最终评级。Buy / Overweight：空仓时入场；Hold：不操作；Underweight：减半；Sell：退出。自动区只管理多头，不把 Sell 解释成开空。</p></div><form id="strategy-form"><div class="form-row"><label>产品类型<select id="auto-type"><option value="SPOT">现货 · USDT</option><option value="SWAP">永续 · USDT 逐仓</option></select></label><label>交易产品<select id="auto-inst"><option value="BTC-USDT">BTC-USDT</option><option value="ETH-USDT">ETH-USDT</option><option value="XAUT-USDT">XAUT-USDT</option></select></label></div><div class="form-row"><label>每次入场名义金额 · USDT<input id="auto-amount" type="number" step="any" min="0" placeholder="由你设置" required></label><label>分析间隔 · 分钟<input id="auto-interval" type="number" step="1" min="60" max="10080" placeholder="日线研究，例如 1440 分钟" required></label></div><p class="help">启用前，该品种不能有其他持仓。建议使用独立子账户。策略管理期间请勿在其他客户端交易同一品种。</p><button class="button" type="submit">保存研究计划，不启用</button></form></article>
+  <article class="panel auto-control"><div class="panel-head"><h3>运行控制</h3><span class="step-number">ON / OFF</span></div><div class="power-symbol" id="power-symbol">⏻</div><h2 id="auto-state-title">尚未启用</h2><p id="auto-state-text">保存策略和交易限制后，由你主动开启。</p><div class="detail-list" id="strategy-summary"></div><div class="actions"><button class="button primary" id="enable-auto">启用自动交易</button><button class="button danger" id="disable-auto">停止自动交易</button></div><button class="text-button" id="exit-strategy">预览退出策略持仓 →</button><div id="auto-error" class="inline-error" role="alert"></div><p class="help">关闭开关停止新增自动订单，不代表撤单或平仓。退出持仓仍需预览确认。每轮会调用模型并产生费用，收益未经验证。</p></article></div>
+</section>
+
+<section class="page" id="records"><div class="page-heading"><div><div class="eyebrow">EVERY DECISION, TRACEABLE</div><h1>记录每一步。</h1><p>提交成功不等于成交，订单状态以 OKX 查询结果为准。</p></div><button id="refresh-orders" class="button">↻ 核对订单</button></div><article class="panel"><div class="panel-head"><h3>本工作台订单</h3><span class="pill">当前账户 · 最近 100 笔</span></div><div class="table-scroll"><table><thead><tr><th>时间 / 来源</th><th>产品 / 方向</th><th>委托名义金额</th><th>成交数量 / 均价</th><th>状态</th><th></th></tr></thead><tbody id="orders-body"><tr><td colspan="6" class="empty-cell">暂无订单。开始之前，先连接账户。</td></tr></tbody></table></div></article><article class="panel activity"><div class="panel-head"><h3>操作记录</h3></div><div id="events"></div></article></section>
+
+<section class="page" id="settings"><div class="page-heading"><div><div class="eyebrow">YOUR ACCOUNT. YOUR BOUNDARIES.</div><h1>连接与设置。</h1><p>OKX 交易密钥仅存内存；大模型、数据源与 RAG 向量配置可加密保存至 Mac 钥匙串，重启自动恢复（绝不写入项目文件）。</p></div></div>  <div class="foundation-bar"><div><span class="eyebrow">POWERED BY TAURICRESEARCH</span><b>TradingAgents 原版底座 <span id="foundation-version">正在检测</span></b><p>原版分析师 → 多空辩论 → 交易员 → 风险辩论 → 组合经理</p></div><a id="foundation-link" href="https://github.com/TauricResearch/TradingAgents" target="_blank" rel="noreferrer">查看源码 ↗</a></div><div class="notice" id="welcome-notice"><span class="notice-icon">◈</span><div><b>欢迎来到你的交易工作台</b><p>先配置 TradingAgents 模型开始研究；连接 OKX 后可预览交易。自动交易默认关闭。</p></div><button class="text-button" data-go="settings">开始设置 →</button></div>
+<div class="two-col"><article class="panel"><div class="panel-head"><h3>01 / 连接 OKX</h3><span class="platform-logo okx small">OKX</span></div><form id="connect-form" autocomplete="off"><div class="form-row"><label>账户站点<select id="region"><option value="global">全球站 · www.okx.com</option><option value="eea">欧洲站 · eea.okx.com</option><option value="us">美国 / 澳大利亚站 · us.okx.com</option></select></label><label>交易环境<select id="environment"><option value="demo">模拟交易</option><option value="live">真实账户 · 实盘</option></select></label></div><p class="help">站点需按账户实际归属选择，不能仅凭手机号判断。模拟盘使用单独的模拟 API 密钥。</p><label>API Key<input id="okx-key" type="password" autocomplete="new-password" required placeholder="只在此处填写，不要发送到聊天"></label><label>Secret Key<input id="okx-secret" type="password" autocomplete="new-password" required></label><label>Passphrase<input id="okx-passphrase" type="password" autocomplete="new-password" required></label><p class="help">使用读取和交易权限，不开启提币权限。连接动作只核对账户，不会下单。</p><div class="actions"><button type="submit" class="button primary">连接并验证账户</button><button type="button" class="button" id="disconnect">断开连接</button></div></form></article>
+  <article class="panel"><div class="panel-head"><h3>02 / 交易限制</h3><span class="pill">两种模式共用</span></div><form id="limits-form"><div class="form-row"><label>单笔名义金额上限 · USDT<input id="limit-order" type="number" step="any" min="0" required placeholder="由你设置"></label><label>日累计委托上限 · USDT<input id="limit-daily" type="number" step="any" min="0" required placeholder="买卖订单均计入"></label></div><div class="form-row"><label>单品种持仓上限 · USDT<input id="limit-position" type="number" step="any" min="0" required></label><label>合约杠杆上限 · 倍<input id="limit-leverage" type="number" step="any" min="1" max="20" required></label></div><label>允许价格偏差上限 · %<input id="limit-slippage" type="number" step="any" min="0" max="1" required placeholder="最高 1%，由你设置"></label><p class="help">日累计按 UTC 日期统计，以委托金额保守计入，取消及部分成交也不退回额度；这是额度限制，不是每日亏损限制。现货与合约分产品统计持仓。</p><button class="button primary" type="submit">保存交易限制</button></form></article></div>
+  <article class="panel ai-panel"><div class="panel-head"><div><h3>03 / TradingAgents 原版模型配置</h3><p>原项目分别使用快速模型处理分析、深度模型处理经理决策；可以填写相同模型。</p></div><span class="pill" id="ai-badge">未配置模型</span></div><form id="ai-form"><div class="form-row"><label>原版服务商<select id="ai-provider"><option value="deepseek">DeepSeek</option><option value="qwen-cn">通义千问 · 中国站</option><option value="glm-cn">智谱 · 中国站</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="google">Google</option><option value="openrouter">OpenRouter</option><option value="openai_compatible">兼容接口</option><option value="ollama">本机 Ollama</option></select></label><label>API 基地址 · 可选<input id="ai-endpoint" type="url" placeholder="留空使用原项目的服务商默认地址"></label></div><div class="form-row"><label>快速模型名称<input id="ai-quick" placeholder="服务商提供的模型 ID" required></label><label>深度模型名称<input id="ai-deep" placeholder="服务商提供的模型 ID" required></label></div><div class="form-row"><label>模型 API Key<input id="ai-key" type="password" autocomplete="new-password" placeholder="填一次即可勾选下方由 Mac 钥匙串记住"></label><label>多空研究辩论轮次<select id="ai-rounds"><option value="1">1 轮</option><option value="2">2 轮</option><option value="3">3 轮</option></select></label></div><div class="form-row"><label>风控团队辩论轮次<select id="ai-risk-rounds"><option value="1">1 轮</option><option value="2">2 轮</option><option value="3">3 轮</option></select></label><div></div></div><div class="analyst-options"><label class="checkbox"><input type="checkbox" id="analyst-market" checked disabled>技术/行情分析师（必选）</label><label class="checkbox"><input type="checkbox" id="analyst-fundamentals" checked>基本面分析师（股票启用，加密/大宗自动跳过）</label><label class="checkbox"><input type="checkbox" id="analyst-news" checked>新闻分析师</label><label class="checkbox"><input type="checkbox" id="analyst-social" checked>情绪分析师</label></div><label class="checkbox"><input type="checkbox" id="ai-remember" checked>在 Mac 钥匙串中加密记住模型与密钥（重启自动恢复，绝不写入项目文件或数据库）</label><p class="help">完整遵循 TauricResearch/TradingAgents v0.6.0 架构（并行分析师 + 跨次 Memory Log 反思 → 多空辩论 → 交易员 → 三方风控 → 组合经理），并自动接入本地 RAG 知识库证据。接口须支持工具调用；配置后首次运行才产生模型费用。</p><div class="actions"><button class="button primary" type="submit">保存 TradingAgents 配置</button><button class="button" id="clear-ai-key" type="button">清除模型配置与钥匙串</button></div></form></article><article class="panel ai-panel"><div class="panel-head"><h3>04 / 资讯与 CN 数据源</h3></div><p id="data-source-status" class="help"></p><p class="help">A 股与港股默认优先采用东方财富/腾讯前复权行情与微观快照；配置 Tushare Pro Token 后可增强 A 股官方估值指标（PE/PB/换手率/股息率）。</p><form id="data-source-form"><div class="form-row"><label>FRED API Key · 可选<input id="fred-key" type="password" autocomplete="new-password" placeholder="独立的 32 位 FRED 密钥；留空保留当前配置"></label><label>Tushare Pro Token · 可选（A 股增强）<input id="tushare-token" type="password" autocomplete="new-password" placeholder="留空保留当前配置"></label></div><label class="checkbox"><input type="checkbox" id="ds-remember" checked>在 Mac 钥匙串中加密记住 FRED / Tushare 密钥（重启自动恢复）</label><p class="help">FRED 用于 CPI、利率与美债收益率（<a href="https://fred.stlouisfed.org/docs/api/api_key.html" target="_blank" rel="noopener noreferrer">申请 FRED ↗</a>）；Tushare Pro 用于 A 股估值与换手率（<a href="https://tushare.pro/" target="_blank" rel="noopener noreferrer">Tushare Pro ↗</a>）。</p><div class="actions"><button class="button primary" type="submit">保存数据源配置</button><button class="button" id="clear-fred" type="button">清除 FRED</button><button class="button" id="clear-tushare" type="button">清除 Tushare</button></div></form></article><article class="panel ai-panel"><div class="panel-head"><div><h3>05 / RAG 向量检索配置（可选）</h3><p>配置后启用 sqlite-vec 向量 + FTS5 BM25 混合检索（RRF 融合）；未配置时自动使用本地中文 FTS5 检索。</p></div><span class="pill" id="rag-embed-badge">未配置（自动降级 FTS5 检索）</span></div><p id="rag-embed-note" class="help"></p><form id="rag-embedding-form"><div class="form-row"><label>Embedding 服务商<select id="rag-embed-provider"><option value="qwen-cn">通义千问 DashScope · 中国站</option><option value="openai">OpenAI</option><option value="glm-cn">智谱 · 中国站</option><option value="openrouter">OpenRouter</option><option value="openai_compatible">兼容接口</option><option value="ollama">本机 Ollama（离线免费）</option></select></label><label>Embedding 模型名<input id="rag-embed-model" placeholder="如 text-embedding-v3 / text-embedding-3-small / nomic-embed-text" required></label></div><div class="form-row"><label>API 基地址 · 可选<input id="rag-embed-endpoint" type="url" placeholder="留空使用服务商默认地址；Ollama 默认 http://127.0.0.1:11434"></label><label>Embedding API Key<input id="rag-embed-key" type="password" autocomplete="new-password" placeholder="Ollama 可留空；勾选下方后由 Mac 钥匙串记住"></label></div><label class="checkbox"><input type="checkbox" id="rag-embed-reuse">复用上方 TradingAgents 已保存的模型 API Key</label><label class="checkbox"><input type="checkbox" id="rag-embed-remember" checked>在 Mac 钥匙串中加密记住 Embedding 配置（重启自动恢复）</label><div class="actions"><button class="button primary" type="submit">保存 Embedding 配置</button><button class="button" id="rag-reindex" type="button">为已有分块构建向量索引</button><button class="button" id="rag-clear-embedding" type="button">清除配置</button></div></form></article><article class="panel"><div class="panel-head"><h3>账户持仓</h3><button class="text-button" id="refresh-portfolio">刷新持仓 ↻</button></div><div id="portfolio" class="empty-cell">连接账户后可读取余额与合约持仓。</div></article>
+  <article class="panel platforms"><div><span class="eyebrow">CONNECTED PLATFORMS</span><h3>你的交易平台</h3></div><div class="platform-item"><span class="platform-logo okx">OKX</span><div><b>OKX</b><p>USDT 现货 / 线性永续合约</p></div><span class="pill" id="okx-badge">待连接</span></div><div class="platform-item"><span class="platform-logo za">ZA</span><div><b>ZA Bank</b><p>美股 / 加密资产 · 等待官方交易接口确认</p></div><span class="pill">尚未接入</span></div></article>
+</section>
+<footer><span>HARBOR <span class="footer-dot">/</span> LOCAL TRADING WORKSPACE</span><span>分析底座：TradingAgents v0.6.0 · 执行：OKX</span></footer>
+</main></div>
+<dialog id="instrument-dialog" aria-labelledby="instrument-title">
+ <div id="instrument-modal-content">
+  <div class="instrument-heading"><div><span class="eyebrow">SYMBOL SEARCH</span><h2 id="instrument-title">搜索标的</h2></div><button id="instrument-close" type="button" class="icon-button" aria-label="关闭标的搜索">×</button></div>
+  <div class="instrument-search-field"><span aria-hidden="true">⌕</span><input id="instrument-search" type="search" aria-label="搜索代码、简称或拼音" placeholder="代码、中文简称或拼音，如 NVDA、茅台、btb" autocomplete="off" spellcheck="false"><button id="symbol-clear" type="button" aria-label="清除搜索">×</button></div>
+  <div class="instrument-tabs" aria-label="市场分类"><button data-symbol-market="all" aria-pressed="true">全部</button><button data-symbol-market="crypto" aria-pressed="false">加密货币</button><button data-symbol-market="us" aria-pressed="false">美股</button><button data-symbol-market="cn" aria-pressed="false">A 股</button><button data-symbol-market="hk" aria-pressed="false">港股</button><button data-symbol-market="commodity" aria-pressed="false">黄金 / 大宗</button><button id="instrument-favorites" aria-pressed="false">★ 收藏</button></div>
+  <div class="instrument-tabs instrument-kind-tabs" aria-label="合约类型"><button data-market-kind="" aria-pressed="true">不限类型</button><button data-market-kind="SPOT" aria-pressed="false">OKX 现货</button><button data-market-kind="SWAP" aria-pressed="false">OKX 永续</button></div>
+  <div class="instrument-list-heading"><span id="instrument-result-count" role="status" aria-live="polite"></span><button type="button" id="instrument-retry" hidden>重新加载</button></div>
+  <div id="instrument-results" aria-label="标的搜索结果"></div><button id="symbol-more" class="symbol-more" hidden>显示更多</button>
+  <p id="instrument-scope" class="symbol-source-note">公开行情 · 美股和 A 股仅供看图研究，不代表已接入券商交易。</p>
+  <div class="instrument-search-footer">点击行看图 · 研报按钮调用模型<span>↑ ↓ 选择 · Enter 打开 · Esc 关闭</span></div>
+ </div>
+</dialog>
+<aside id="chat-drawer" class="chat-drawer" aria-label="TradingAgents 决策追问" hidden>
+ <header><div><span class="eyebrow">TRADINGAGENTS + RAG</span><h3>AI 决策追问</h3></div><button id="chat-clear" title="清空当前标的对话">新对话</button><button id="chat-close" aria-label="收起追问抽屉">×</button></header>
+ <div class="chat-mode-bar" role="group" aria-label="AI 追问模式">
+  <button type="button" data-chat-mode="rag" aria-pressed="true">⚡ 秒级 RAG 追问</button>
+  <button type="button" data-chat-mode="agents" aria-pressed="false">🧠 多智能体辩论</button>
+ </div>
+ <div class="chat-meta-row">
+  <p id="chat-context" class="chat-context" role="status">等待图表同步</p>
+  <label class="chat-rag-switch" title="自动检索本地 RAG 知识库证据"><input id="chat-use-rag" type="checkbox" checked>RAG 增强</label>
+ </div>
+ <p id="chat-disclosure" class="chat-disclosure">⚡ TradingAgents Quick-Tier 模型 + 本地混合 RAG · 秒级逐字流式 + 原文溯源 · 仅分析不下单</p>
+ <div id="chat-feed" class="chat-feed" aria-label="追问记录"></div>
+ <form id="chat-form"><textarea id="chat-prompt" aria-label="向分析团队提问" placeholder="结合当前指标、画线与知识库，输入你的问题…" maxlength="2000" rows="3" required></textarea><div><small>Enter 发送 · Shift+Enter 换行</small><button id="chat-stop" type="button" hidden>停止</button><button id="chat-send" type="submit">发送</button></div></form>
+</aside>
+<dialog id="rag-citation-dialog" class="rag-citation-dialog" aria-labelledby="rag-cite-title">
+ <div class="dialog-top"><span class="eyebrow">RAG SOURCE CITATION</span><button type="button" class="icon-button close-dialog" aria-label="关闭溯源预览">×</button></div>
+ <h2 id="rag-cite-title">引用原文溯源</h2>
+ <p id="rag-cite-meta" class="help"></p>
+ <div id="rag-cite-body" class="rag-cite-body"></div>
+ <div class="actions"><button type="button" class="button close-dialog">关闭</button><button type="button" class="button primary" id="rag-cite-open-doc">在知识库中查看全文 →</button></div>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="order-dialog"><div class="dialog-top"><span class="eyebrow">ORDER REVIEW</span><button class="icon-button close-dialog" aria-label="关闭">×</button></div><h2>确认这笔订单</h2><div id="order-review"></div><p class="help">限价 IOC 可能部分成交；未成交部分立即撤销。成交与费用请在记录中核对。</p><div class="actions"><button class="button close-dialog">返回修改</button><button class="button primary" id="confirm-order">确认并提交</button></div></dialog>
+<dialog id="auto-dialog"><div class="dialog-top"><span class="eyebrow">ENABLE AUTOMATION</span><button class="icon-button close-dialog" aria-label="关闭">×</button></div><h2>主动启用自动交易</h2><div id="auto-review" class="detail-list"></div><p class="help">启用后开始运行 TradingAgents，完成分析后可能立即提交实盘订单。每轮模型调用产生费用；此版本没有交易所止损单。</p><label id="live-phrase-label">输入「启用实盘自动交易」<input id="live-phrase" autocomplete="off" placeholder="启用实盘自动交易"></label><div class="actions"><button class="button close-dialog">暂不开启</button><button class="button primary" id="confirm-auto">确认启用</button></div></dialog>
+</body></html>

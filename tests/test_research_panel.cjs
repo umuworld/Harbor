@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict'),fs=require('fs'),path=require('path'),{JSDOM}=require('jsdom');
+const root=path.resolve(__dirname,'../static'),dom=new JSDOM(fs.readFileSync(root+'/index.html','utf8'),{url:'http://localhost',runScripts:'outside-only'}),w=dom.window,d=w.document;
+for(const file of ['vendor/markdown-it.min.js','report-renderer.js','symbol-search.js'])w.eval(fs.readFileSync(root+'/'+file,'utf8')+(file==='symbol-search.js'?'\nwindow.HS=HarborSymbols;':''));
+const $=id=>d.getElementById(id),wait=ms=>new Promise(r=>setTimeout(r,ms));
+let createCount=0,requests=[],queries=0,createResolve,status='running',canceled=0;
+const sample=()=>({id:'j1',inst:'NVDA',market:'us',date:'2026-11-21',created:1795219200,status,stage:status==='running'?'market_report':'final_trade_decision',descriptor:{symbol:'NVDA',market:'us',exchange:'NASDAQ'},events:[{time:1795219200,stage:'market_report'}],reports:status==='running'?{}:{market_report:'# 技术面\n\n|指标|数值|\n|---|---|\n|RSI|50|\n\n```js\nconst a = 1\n```',research_bull_history:'**多头**：有支撑',research_bear_history:'**空头**：有压力',final_trade_decision:'## 结论\n中性'},rating:status==='complete'?'Hold':null});
+const api=async(p,body)=>{requests.push([p,body]);if(p.startsWith('symbols?')){queries++;return {items:[{symbol:'NVDA',market:'us',name:'英伟达',exchange:'NASDAQ'}]};}if(p==='agents/research'){createCount++;return new Promise(r=>createResolve=()=>r(sample()));}if(p==='research-cancel'){canceled++;status='canceled';return {};}if(p.startsWith('research?id='))return sample();throw Error(p);};
+const reports=w.HS.createReports({api,page:()=>{},toast:()=>{},append:(el,text)=>w.HarborReport.render(el,text),esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')});
+const submit=()=>$('symbol-research-form').dispatchEvent(new w.Event('submit',{cancelable:true}));
+(async()=>{
+ submit();assert.equal(createCount,0);assert.match($('research-form-error').textContent,/请输入/);
+ $('research-market').value='us';$('research-market').dispatchEvent(new w.Event('change'));assert.equal($('research-quick-picks').children.length,6);
+ for(const value of ['y','yw','yingweida']){$('research-symbol').value=value;$('research-symbol').dispatchEvent(new w.Event('input'));}await wait(330);assert.equal(queries,1);assert(!$('research-suggestions').hidden);
+ $('research-symbol').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowDown',cancelable:true}));$('research-symbol').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));assert.equal($('research-symbol').value,'NVDA');assert($('research-suggestions').hidden);assert.equal(createCount,0);
+ submit();submit();assert.equal(createCount,1);assert($('research-generate').disabled);assert.equal(JSON.stringify(requests.find(r=>r[0]==='agents/research')[1]),JSON.stringify({symbol:'NVDA',market:'us'}));
+ createResolve();await wait(20);assert(!$('symbol-report-cancel').hidden);assert(!$('research-progress-panel').hidden);assert.match($('research-steps').textContent,/多空辩论/);assert.equal($('symbol-report-history').value,'j1');
+ $('symbol-report-cancel').click();await wait(20);assert.equal(canceled,1);assert(!$('research-generate').disabled);assert($('symbol-report-cancel').hidden);
+ status='complete';$('symbol-report-history').dispatchEvent(new w.Event('change'));await wait(20);assert($('symbol-report-body').querySelector('table'));assert($('symbol-report-body').querySelector('pre code'));assert.equal(d.querySelectorAll('.research-debate-grid .research-section-card').length,2);assert.match($('symbol-report-conclusion').textContent,/中性/);
+ $('research-symbol').value='NVDA';$('research-symbol').dispatchEvent(new w.Event('input'));await wait(330);d.body.dispatchEvent(new w.Event('pointerdown',{bubbles:true}));assert($('research-suggestions').hidden);
+ reports.destroy();w.close();console.log('PASS: research entry validation, market presets, debounce/pinyin candidates, keyboard, single submission, progress, cancel, archive, Markdown tables/code and debate cards');
+})().catch(e=>{console.error(e);reports.destroy();w.close();process.exitCode=1;});
