@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ta_worker import effective_max_tokens, normalize_model_id, worker_error
+from ta_worker import effective_max_tokens, install_opencode_headers, is_opencode_endpoint, normalize_model_id, worker_error
 
 
 def test_missing_component_names_dependency_without_exposing_exception_text():
@@ -64,3 +64,29 @@ def test_invalid_request_error_classifies_safe_hints_without_leaking_secrets():
     e_code.body = {'error': {'code': 'invalid_request_error', 'message': 'sk-never-leak'}}
     msg_code = worker_error(e_code)
     assert 'invalid_request_error' in msg_code and 'sk-never-leak' not in msg_code
+
+    e_sess = BadReq('Request is missing x-opencode-session')
+    e_sess.body = {'type': 'error', 'error': {'type': 'MissingSessionID', 'message': 'missing x-opencode-session'}}
+    assert 'x-opencode-session' in worker_error(e_sess)
+
+
+def test_opencode_go_session_header_injection_is_host_scoped():
+    import httpx2
+
+    assert is_opencode_endpoint('https://opencode.ai/zen/go/v1')
+    assert is_opencode_endpoint('https://opencode.ai/inference/go/openai/v1')
+    assert not is_opencode_endpoint('https://api.deepseek.com')
+    assert not is_opencode_endpoint('https://evil-opencode.ai/v1')
+
+    sid = install_opencode_headers('https://opencode.ai/zen/go/v1', 'job123456')
+    assert sid == 'ses_job123456'
+    client = httpx2.Client()
+    try:
+        req_oc = client.build_request('POST', 'https://opencode.ai/zen/go/v1/chat/completions', json={'model': 'deepseek-v4.1-flash'})
+        assert req_oc.headers.get('x-opencode-session') == 'ses_job123456'
+        assert req_oc.headers.get('user-agent') == 'HarborTrader/0.7.0'
+
+        req_other = client.build_request('POST', 'https://api.deepseek.com/chat/completions', json={'model': 'deepseek-flash'})
+        assert req_other.headers.get('x-opencode-session') is None
+    finally:
+        client.close()

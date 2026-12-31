@@ -34,6 +34,52 @@ def effective_max_tokens(provider, default_cap=4096):
         return default_cap
     return None
 
+
+def is_opencode_endpoint(endpoint):
+    host = (urlsplit(str(endpoint or "").strip()).hostname or "").lower()
+    return host == "opencode.ai" or host.endswith(".opencode.ai")
+
+
+def _stable_session_id(seed=""):
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "", str(seed or ""))[:36]
+    if not cleaned:
+        import uuid
+        cleaned = uuid.uuid4().hex[:24]
+    return cleaned if cleaned.startswith("ses_") else ("ses_" + cleaned)
+
+
+def install_opencode_headers(endpoint, session_id=""):
+    """Attach documented OpenCode Go protocol headers (x-opencode-session & unique User-Agent)
+    strictly on requests targeting opencode.ai, without modifying upstream TradingAgents."""
+    if not is_opencode_endpoint(endpoint):
+        return None
+    sid = _stable_session_id(session_id)
+    ua = "HarborTrader/0.7.0"
+    for mod_name in ("httpx2", "httpx"):
+        try:
+            mod = __import__(mod_name)
+            client_cls = getattr(mod, "Client", None)
+            if client_cls is None:
+                continue
+            orig = getattr(client_cls, "_harbor_orig_build_request", None) or client_cls.build_request
+            client_cls._harbor_orig_build_request = orig
+            client_cls._harbor_opencode_session = sid
+
+            def _make_wrapper(base_fn, cls_ref):
+                def _wrapped(self, method, url, *args, **kwargs):
+                    req = base_fn(self, method, url, *args, **kwargs)
+                    host = (req.url.host or "").lower()
+                    if host == "opencode.ai" or host.endswith(".opencode.ai"):
+                        req.headers.setdefault("x-opencode-session", cls_ref._harbor_opencode_session)
+                        req.headers["user-agent"] = ua
+                    return req
+                return _wrapped
+
+            client_cls.build_request = _make_wrapper(orig, client_cls)
+        except Exception:
+            continue
+    return sid
+
 REPORT_KEYS = ("market_report", "news_report", "sentiment_report", "fundamentals_report",
                "investment_plan", "trader_investment_plan", "final_trade_decision", "memory_note")
 
@@ -130,6 +176,7 @@ def run_briefing(packet, emitter=emit):
     yf.set_tz_cache_location(str(root / "cache/yahoo"))
     provider = str(model["provider"]).strip().lower()
     quick_model = normalize_model_id(provider, model["quick_model"])
+    install_opencode_headers(model.get("endpoint"), root.name)
     cfg = copy.deepcopy(DEFAULT_CONFIG)
     cfg.update(llm_provider=provider, backend_url=model.get("endpoint") or None,
                quick_think_llm=quick_model, quick_think_provider=None, quick_think_backend_url=None,
@@ -229,6 +276,7 @@ def run(packet, emitter=emit):
     provider = str(model["provider"]).strip().lower()
     quick_model = normalize_model_id(provider, model["quick_model"])
     deep_model = normalize_model_id(provider, model["deep_model"])
+    install_opencode_headers(model.get("endpoint"), root.name)
     cfg = copy.deepcopy(DEFAULT_CONFIG)
     cfg.update(llm_provider=provider, backend_url=model.get("endpoint") or None,
                quick_think_llm=quick_model, deep_think_llm=deep_model,
@@ -350,7 +398,7 @@ def _safe_error_hint(exc):
             val = err.get(field)
             if isinstance(val, str):
                 parts.append(val)
-        for field in ("code", "param"):
+        for field in ("code", "type", "param"):
             val = err.get(field)
             if isinstance(val, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,40}", val):
                 safe_code = val
@@ -361,6 +409,8 @@ def _safe_error_hint(exc):
         pass
     hay = " ".join(parts).lower()
 
+    if "missingsessionid" in hay or "x-opencode-session" in hay:
+        return "OpenCode Go 接口要求请求携带会话头（x-opencode-session），请重启 Harbor 启用新版自动适配。"
     if name in {"OpenAIAuthenticationError", "AuthenticationError"} or any(
         k in hay for k in ("invalid api key", "incorrect api key", "authentication", "invalid_api_key", "unauthorized")
     ):

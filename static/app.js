@@ -823,7 +823,9 @@ const HarborRAG = (() => {
 const HarborChat=(()=>{
  async function readSSE(response,onEvent){if(!response.ok){if(response.status===404)throw Error('请退出旧 Harbor 并重新启动，启用新的 AI 追问与 RAG 接口');const error=await response.json().catch(()=>({}));throw Error(error.error||'追问请求失败');}if(!response.body)throw Error('当前浏览器不支持流式响应');const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';try{while(true){const {done,value}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});let match;while((match=/\r?\n\r?\n/.exec(buffer))){const block=buffer.slice(0,match.index);buffer=buffer.slice(match.index+match[0].length);let type='message',data=[];for(const line of block.split(/\r?\n/)){if(line.startsWith('event:'))type=line.slice(6).trim();if(line.startsWith('data:'))data.push(line.slice(5).trimStart());}if(data.length)onEvent(type,JSON.parse(data.join('\n')));}if(done)break;}}finally{reader.releaseLock();}}
  function create({api,token,context,append,toast,inspectCitation,ragStatus,openKnowledge,openSettings,reportBridge,currentSymbol}){
-  const $=id=>document.getElementById(id),drawer=$('chat-drawer'),feed=$('chat-feed'),input=$('chat-prompt'),threads=new Map();
+  const $=id=>document.getElementById(id),drawer=$('chat-drawer'),feed=$('chat-feed'),input=$('chat-prompt'),threads=new Map(),threadSessions=new Map();
+  const makeSessionId=()=>'ses_'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Math.random().toString(16).slice(2)+Date.now().toString(16)).slice(0,24);
+  const threadSessionId=key=>{if(!threadSessions.has(key))threadSessions.set(key,makeSessionId());return threadSessions.get(key);};
   let activeKey='',snapshot=null,open=false,running=null,controller=null,jobId=null,paintTimer,mode='rag',pane='chat',wide=false,userSetWidth=false;
   let reportSection='all',lastFetchedReportId='',lastReportSymbol='',pinnedReportId='';
   const marketPanel=document.querySelector('.market-panel');
@@ -1214,7 +1216,7 @@ const HarborChat=(()=>{
   });
   on($('drawing-count'),'click',()=>{if(open)toggle(false);});
   drawer.querySelectorAll('[data-chat-mode]').forEach(b=>on(b,'click',()=>{if(running)return toast('请先停止当前回答再切换模式');setMode(b.dataset.chatMode);render();}));
-  on($('chat-clear'),'click',()=>{if(running?.key===activeKey){toast('请先停止当前追问');return;}threads.delete(activeKey);render();});
+  on($('chat-clear'),'click',()=>{if(running?.key===activeKey){toast('请先停止当前追问');return;}threads.delete(activeKey);threadSessions.delete(activeKey);render();});
   async function send(e){
    e.preventDefault();sync();if(running||!snapshot||!input.value.trim())return;
    const c=JSON.parse(JSON.stringify(snapshot)),k=activeKey,list=thread(),prompt=input.value.trim();if(prompt.length>2000)return;
@@ -1224,7 +1226,7 @@ const HarborChat=(()=>{
    list.push(turn);input.value='';controller=new AbortController();running={key:k,turn};jobId=null;sync();render();let terminal=false;
    const endpoint=currentMode==='rag'?'/api/rag/chat':'/api/tradingagents/chat';
    try{
-    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Harbor-Token':token()},credentials:'same-origin',body:JSON.stringify({...c,prompt,history,useRag:useRag(),topK:5}),signal:controller.signal});
+    const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','X-Harbor-Token':token()},credentials:'same-origin',body:JSON.stringify({...c,prompt,history,useRag:useRag(),topK:5,sessionId:threadSessionId(k)}),signal:controller.signal});
     await readSSE(response,(event,data)=>{
      if(event==='started'&&data.id)jobId=data.id;
      if(event==='citations'){turn.citations=data.hits||[];turn.retrievalMode=data.retrievalMode||'';}

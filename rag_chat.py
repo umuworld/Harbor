@@ -61,6 +61,7 @@ def validate_rag_chat(data):
     top_k = max(1, min(8, int(data.get("topK", 5) or 5)))
     use_rag = data.get("useRag", True) is not False
     source_type = str(data.get("sourceType") or "all").strip()
+    session_id = str(data.get("sessionId") or "").strip()[:64]
     return {
         "prompt": prompt.strip(),
         "symbol": symbol,
@@ -72,6 +73,7 @@ def validate_rag_chat(data):
         "top_k": top_k,
         "use_rag": use_rag,
         "source_type": source_type,
+        "session_id": session_id,
     }
 
 
@@ -151,7 +153,7 @@ def _worker_error(exc):
 def run_rag_worker(packet, emitter):
     """Run TradingAgents' native quick-tier LLM client in streaming mode."""
     sys.path.insert(0, str(ROOT / "vendor/TradingAgents"))
-    from ta_worker import effective_max_tokens, normalize_model_id
+    from ta_worker import effective_max_tokens, install_opencode_headers, normalize_model_id
     from tradingagents.default_config import DEFAULT_CONFIG
     from tradingagents.llm_clients import create_tier_client
     from tradingagents.llm_clients.api_key_env import get_api_key_env
@@ -159,6 +161,7 @@ def run_rag_worker(packet, emitter):
     model = packet["model"]
     provider = str(model["provider"]).strip().lower()
     quick_model = normalize_model_id(provider, model["quick_model"])
+    install_opencode_headers(model.get("endpoint"), packet.get("sessionId") or "")
     key_env = get_api_key_env(provider)
     if key_env and model.get("key"):
         os.environ[key_env] = model["key"]
@@ -273,6 +276,7 @@ def stream_rag_chat(handler, engine, data, stream_fn=None):
             "chart": request["chart"],
             "citations": search_result["hits"],
             "retrievalMode": search_result["retrievalMode"],
+            "sessionId": request.get("session_id") or "",
         }
 
         if stream_fn is not None:
