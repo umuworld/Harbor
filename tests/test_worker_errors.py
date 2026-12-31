@@ -117,3 +117,44 @@ def test_opencode_go_session_header_injection_is_host_scoped():
         assert req_other.headers.get('x-opencode-session') is None
     finally:
         client.close()
+
+
+def test_concurrent_symbol_reports_up_to_limit_with_isolation(monkeypatch, tmp_path):
+    import pytest
+    import ta_bridge
+
+    class DeferredThread:
+        def __init__(self, target, args, daemon=True):
+            self.target, self.args = target, args
+        def start(self):
+            pass
+
+    monkeypatch.setattr(ta_bridge.threading, 'Thread', DeferredThread)
+    research = ta_bridge.Research(tmp_path)
+    monkeypatch.setattr(research, 'health', lambda: {'installed': True})
+    model = {'provider': 'deepseek', 'quick_model': 'deepseek-flash', 'deep_model': 'deepseek-flash', 'key': 'sk-test', 'debate_rounds': 1}
+
+    j1 = research.start_symbol({'symbol': '002124.SZ', 'market': 'cn', 'name': '天邦食品'}, model)
+    j2 = research.start_symbol({'symbol': '600519.SS', 'market': 'cn', 'name': '贵州茅台'}, model)
+    j3 = research.start_symbol({'symbol': 'NVDA', 'market': 'us', 'name': 'NVIDIA'}, model)
+    assert len({j1['id'], j2['id'], j3['id']}) == 3
+
+    # Duplicate same-symbol rejected
+    with pytest.raises(ValueError, match='正在生成专项研报'):
+        research.start_symbol({'symbol': '002124.SZ', 'market': 'cn', 'name': '天邦食品'}, model)
+
+    # 4th concurrent symbol rejected
+    with pytest.raises(ValueError, match='最多同时生成'):
+        research.start_symbol({'symbol': 'AAPL', 'market': 'us', 'name': 'Apple'}, model)
+
+    # Non-symbol briefing/trade analysis stays mutually exclusive
+    with pytest.raises(ValueError, match='已有 TradingAgents 分析'):
+        research.start_briefing(model, topics=['SPY'])
+
+    # Canceling one symbol frees a slot while keeping the other two active
+    research.cancel(j1['id'])
+    assert research.get(j1['id'])['status'] == 'canceled'
+    assert research.get(j2['id'])['status'] == 'queued'
+    assert research.get(j3['id'])['status'] == 'queued'
+    j4 = research.start_symbol({'symbol': 'AAPL', 'market': 'us', 'name': 'Apple'}, model)
+    assert j4['inst'] == 'AAPL'

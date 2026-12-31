@@ -375,6 +375,13 @@ body.chart-page .shell>header .pill.live{background:#342219;border-color:#613b27
 /* 2b. Compact Header + Side-by-side Specialist Report pane inside Chart Right Drawer */
 #toggle-symbol-report{border:1px solid #2b4458;border-radius:6px;background:#162536;color:#7ec8f8;padding:7px 11px;white-space:nowrap;font-weight:600;font-size:12px;transition:background .15s,border-color .15s,color .15s}
 #toggle-symbol-report:hover,#toggle-symbol-report[aria-expanded=true]{background:#1f3b56;border-color:#4ba8e8;color:#e8f6ff}
+#toggle-symbol-report.has-running{border-color:#2ab89a;background:#14302c;color:#62ebd0}
+.drawer-report-active-bar{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:4px;border-top:1px dashed #253043}
+.drawer-report-active-bar[hidden]{display:none!important}
+.drawer-active-label{font-size:10.5px;color:#68d9bf;font-weight:600;white-space:nowrap}
+.drawer-active-chip{border:1px solid #274a44!important;background:#122826!important;color:#92e9d6!important;border-radius:5px!important;padding:2px 7px!important;font-size:10.5px!important;line-height:1.4;white-space:nowrap}
+.drawer-active-chip:hover{background:#193b37!important;color:#fff!important}
+.drawer-active-chip.active{border-color:#3ce2c0!important;background:#1b453f!important;color:#fff!important;font-weight:600}
 .market-panel .chat-drawer header.drawer-compact-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;min-height:40px;background:#161c27;border-bottom:1px solid #242d3d}
 .drawer-pane-tabs{display:inline-flex;gap:3px;padding:2px;background:#0e121a;border:1px solid #242d3d;border-radius:7px;flex:0 0 auto}
 .drawer-pane-tabs button{border:0!important;border-radius:5px!important;background:transparent!important;color:#8293aa!important;padding:4px 10px!important;font-size:12px!important;font-weight:600;white-space:nowrap;transition:color .14s,background .14s}

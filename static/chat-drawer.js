@@ -6,7 +6,7 @@ const HarborChat=(()=>{
   const makeSessionId=()=>'ses_'+(typeof crypto!=='undefined'&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Math.random().toString(16).slice(2)+Date.now().toString(16)).slice(0,24);
   const threadSessionId=key=>{if(!threadSessions.has(key))threadSessions.set(key,makeSessionId());return threadSessions.get(key);};
   let activeKey='',snapshot=null,open=false,running=null,controller=null,jobId=null,paintTimer,mode='rag',pane='chat',wide=false,userSetWidth=false;
-  let reportSection='all',lastFetchedReportId='',lastReportSymbol='',pinnedReportId='';
+  let reportSection='all',lastFetchedReportId='',lastReportSymbol='',pinnedReportId='',displayedReport=null;
   const marketPanel=document.querySelector('.market-panel');
   if(marketPanel&&drawer)marketPanel.append(drawer);
   const events=new AbortController(),on=(el,name,fn)=>el&&el.addEventListener(name,fn,{signal:events.signal});
@@ -55,40 +55,74 @@ const HarborChat=(()=>{
    requestAnimationFrame(()=>window.HarborChart?.resize?.());
   }
   function renderReport(){
+   const st=reportBridge?.getState?.()||{job:null,archive:[],activeJobs:[],running:false,maxConcurrent:3};
+   const activeList=Array.isArray(st.activeJobs)?st.activeJobs:[];
+   const topBtn=$('toggle-symbol-report');
+   if(topBtn){
+    topBtn.textContent=activeList.length?`专项研报 (${activeList.length})`:'专项研报';
+    topBtn.classList.toggle('has-running',activeList.length>0);
+   }
    if(!open||pane!=='report'||!$('drawer-report-pane'))return;
    const symRow=activeSymbolRow();
    const sym=symRow?.symbol||'';
    if(sym&&sym!==lastReportSymbol){lastReportSymbol=sym;reportSection='all';lastFetchedReportId='';pinnedReportId='';}
    const symEl=$('drawer-report-symbol'),metaEl=$('drawer-report-meta'),stEl=$('drawer-report-status');
    const genBtn=$('drawer-report-generate'),canBtn=$('drawer-report-cancel'),expBtn=$('drawer-report-export-md');
-   const histEl=$('drawer-report-history'),progPanel=$('drawer-report-progress-panel'),stepsEl=$('drawer-report-steps'),evListEl=$('drawer-report-events');
+   const histEl=$('drawer-report-history'),activeBar=$('drawer-report-active-bar');
+   const progPanel=$('drawer-report-progress-panel'),stepsEl=$('drawer-report-steps'),evListEl=$('drawer-report-events');
    const alertEl=$('drawer-report-alert'),concEl=$('drawer-report-conclusion'),evEl=$('drawer-report-evidence');
    const secEl=$('drawer-report-sections'),bodyEl=$('drawer-report-body');
-   const st=reportBridge?.getState?.()||{job:null,archive:[],running:false};
    const allArchive=Array.isArray(st.archive)?st.archive:[];
    const sameSym=sym?allArchive.filter(r=>r.inst===sym):[];
    const otherSym=sym?allArchive.filter(r=>r.inst!==sym):allArchive;
    const activeJob=st.job;
+   const symRunningJob=st.runningFor?st.runningFor(sym):sameSym.find(r=>['queued','running'].includes(r.status));
    let shown=null;
-   if(pinnedReportId&&activeJob&&activeJob.id===pinnedReportId){shown=activeJob;}
-   else if(pinnedReportId&&allArchive.some(r=>r.id===pinnedReportId)){shown=allArchive.find(r=>r.id===pinnedReportId);}
-   else if(activeJob&&(!sym||activeJob.inst===sym)){shown=activeJob;}
-   else if(sameSym.length){shown=sameSym[0];}
+   if(pinnedReportId){shown=st.getJob?.(pinnedReportId)||allArchive.find(r=>r.id===pinnedReportId)||null;}
+   if(!shown&&symRunningJob){shown=st.getJob?.(symRunningJob.id)||symRunningJob;}
+   if(!shown&&activeJob&&(!sym||activeJob.inst===sym)){shown=activeJob;}
+   if(!shown&&sameSym.length){shown=st.getJob?.(sameSym[0].id)||sameSym[0];}
+   displayedReport=shown;
    if(shown&&(!shown.reports||!Object.keys(shown.reports).length)&&shown.status!=='queued'&&shown.id!==lastFetchedReportId&&reportBridge?.select){
     lastFetchedReportId=shown.id;
     reportBridge.select(shown.id).catch(()=>{});
    }
-   if(symEl)symEl.textContent=sym?(symRow?.name&&symRow.name!==sym?`${sym} · ${symRow.name}`:sym):'未选择标的';
-   const isRunning=!!st.running;
-   const shownRunning=shown&&['queued','running'].includes(shown.status);
+   if(activeBar){
+    if(activeList.length){
+     activeBar.hidden=false;
+     activeBar.replaceChildren();
+     const lbl=document.createElement('span');lbl.className='drawer-active-label';
+     lbl.textContent=`并行生成中 (${activeList.length}/${st.maxConcurrent||3})`;
+     activeBar.append(lbl);
+     for(const r of activeList){
+      const chip=document.createElement('button');chip.type='button';
+      chip.className='drawer-active-chip'+(shown?.id===r.id?' active':'');
+      const full=st.getJob?.(r.id)||r;
+      const stTxt=reportLabels[full.stage]||(/开始研究/.test(full.stage||'')?'分析师':'读数');
+      chip.textContent=`${r.inst} · ${stTxt}`;
+      chip.title=`点击查看 ${r.inst} 的实时生成进度`;
+      chip.addEventListener('click',()=>{
+       pinnedReportId=r.id;lastFetchedReportId=r.id;reportSection='all';
+       reportBridge?.select?.(r.id).then(()=>renderReport()).catch(()=>{});
+       renderReport();
+      });
+      activeBar.append(chip);
+     }
+    }else{activeBar.hidden=true;}
+   }
+   const shownSym=shown?.inst||sym;
+   if(symEl)symEl.textContent=shownSym?(shownSym===sym&&symRow?.name&&symRow.name!==sym?`${sym} · ${symRow.name}`:(shown?.descriptor?.name&&shown.descriptor.name!==shownSym?`${shownSym} · ${shown.descriptor.name}`:shownSym)):'未选择标的';
+   const shownRunning=Boolean(shown&&['queued','running'].includes(shown.status));
+   const maxReached=activeList.length>=(st.maxConcurrent||3);
    if(stEl){
     stEl.textContent=shown?({queued:'排队中',running:'生成中',complete:'已完成',failed:'未完成',canceled:'已取消'})[shown.status]||shown.status:'尚未生成';
     stEl.className='pill'+(shown?.status==='complete'?' success':shownRunning?' live':'');
    }
    if(metaEl)metaEl.textContent=shown?`${shown.descriptor?.exchange||shown.market||''} · ${fmtReportTime(shown.created)}`:'同屏对照';
    if(genBtn){
-    genBtn.disabled=!sym||isRunning;
-    genBtn.textContent=shown?(shownRunning?'生成中…':'重生成'):'生成研报';
+    const thisSymRunning=Boolean(symRunningJob);
+    genBtn.disabled=!sym||thisSymRunning||maxReached;
+    genBtn.textContent=thisSymRunning?'生成中…':maxReached?`已满(${activeList.length}/${st.maxConcurrent||3})`:(sameSym.length?'重生成':'生成研报');
    }
    if(canBtn)canBtn.hidden=!shownRunning;
    if(histEl){
@@ -376,14 +410,14 @@ const HarborChat=(()=>{
    catch(e){toast?.(e.message,true);}
   });
   on($('drawer-report-cancel'),'click',async()=>{
-   const st=reportBridge?.getState?.();
-   if(!st?.job?.id)return;
-   try{await reportBridge.cancel(st.job.id);renderReport();}
+   const id=displayedReport?.id||reportBridge?.getState?.()?.job?.id;
+   if(!id)return;
+   try{await reportBridge.cancel(id);renderReport();}
    catch(e){toast?.(e.message,true);}
   });
   on($('drawer-report-export-md'),'click',()=>{
-   const st=reportBridge?.getState?.();
-   if(st?.job)reportBridge.exportMarkdown(st.job);
+   const target=displayedReport||reportBridge?.getState?.()?.job;
+   if(target)reportBridge.exportMarkdown(target);
   });
   on($('drawer-report-open-full'),'click',()=>{
    const id=$('drawer-report-history')?.value||reportBridge?.getState?.()?.job?.id;

@@ -11,6 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 UPSTREAM_COMMIT = "1394a3f72aa4393e1a98f51b382434c4b4c2d972"
+MAX_CONCURRENT_SYMBOL_JOBS = 3
 RATINGS = {"Buy", "Overweight", "Hold", "Underweight", "Sell", "REVIEW"}
 BRIEFING_TOPICS = ("BTC-USD", "XAUT-USD", "SPY", "^KS11", "^N225", "000001.SS")
 ALLOWED_BRIEFING_TOPICS = BRIEFING_TOPICS + ("^HSI",)
@@ -115,7 +116,15 @@ class Research:
 
     def _start(self, inst, model_config, account, environment, region, source, metadata=None, data_sources=None):
         with self.lock:
-            if any(j["status"] in ("queued", "running") for j in self.jobs.values()):
+            active = [j for j in self.jobs.values() if j["status"] in ("queued", "running")]
+            if source == "symbol":
+                if any(j.get("source") != "symbol" for j in active):
+                    raise ValueError("已有其他类型的 TradingAgents 任务运行中，请等待完成或取消")
+                if any(j.get("inst") == inst for j in active):
+                    raise ValueError(f"{inst} 正在生成专项研报，请勿重复提交")
+                if len(active) >= MAX_CONCURRENT_SYMBOL_JOBS:
+                    raise ValueError(f"最多同时生成 {MAX_CONCURRENT_SYMBOL_JOBS} 个标的的专项研报，请等待任一完成或取消")
+            elif active:
                 raise ValueError("已有 TradingAgents 分析运行中，请等待完成或取消")
             jid = uuid.uuid4().hex
             job = {"id": jid, "inst": inst, "account": account, "environment": environment,

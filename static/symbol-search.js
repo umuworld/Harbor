@@ -91,15 +91,29 @@ const HarborSymbols = (() => {
   function createReports({api,page,toast,append,esc,onJobUpdate}) {
     const $=id=>document.getElementById(id),form=$('symbol-research-form'),input=$('research-symbol'),market=$('research-market'),suggestions=$('research-suggestions');
     const events=new AbortController(),on=(el,name,fn)=>el.addEventListener(name,fn,{signal:events.signal});
-    let job=null,seq=0,timer,selected='all',submitting=false,disposed=false,searchTimer,searchSeq=0,searchController,rows=[],active=-1,archive=[];
+    const MAX_CONCURRENT=3;
+    let job=null,selected='all',submitting=false,disposed=false,searchTimer,searchSeq=0,searchController,rows=[],active=-1,archive=[];
+    const jobsById=new Map(),pollers=new Map();
     const labels={market_report:'技术面',fundamentals_report:'基本面',news_report:'新闻证据',sentiment_report:'市场情绪',memory_note:'决策记忆反思',research_bull_history:'多头观点',research_bear_history:'空头观点',investment_plan:'研究经理总结',trader_investment_plan:'交易员评估',risk_aggressive_history:'进取风险评估',risk_conservative_history:'保守风险评估',risk_neutral_history:'中性风险评估',final_trade_decision:'组合经理综合结论'};
     const presets={crypto:[['BTC-USDT','BTC'],['ETH-USDT','ETH'],['SOL-USDT','SOL'],['DOGE-USDT','DOGE'],['XRP-USDT','XRP']],us:[['NVDA','NVDA'],['AAPL','AAPL'],['TSLA','TSLA'],['QQQ','QQQ'],['MSFT','MSFT'],['SPY','SPY']],cn:[['600519.SS','贵州茅台'],['300750.SZ','宁德时代'],['002594.SZ','比亚迪'],['688981.SS','中芯国际'],['300059.SZ','东方财富'],['600036.SS','招商银行'],['601318.SS','中国平安'],['601398.SS','工商银行']],hk:[['0700.HK','腾讯控股'],['9988.HK','阿里巴巴'],['3690.HK','美团'],['1810.HK','小米集团'],['0981.HK','中芯国际HK'],['1211.HK','比亚迪股份']],commodity:[['XAUT-USDT','XAUT'],['GC=F','黄金期货'],['SI=F','白银期货'],['CL=F','WTI原油'],['BZ=F','布伦特原油']]};
-    const running=()=>job&&['queued','running'].includes(job.status);
-    const notify=()=>onJobUpdate?.({job,archive,running:running()});
+    const isActive=j=>Boolean(j&&['queued','running'].includes(j.status));
+    const activeJobs=()=>archive.filter(isActive);
+    const running=()=>isActive(job);
+    const runningFor=inst=>activeJobs().find(r=>r.inst===inst)||null;
+    const getJob=id=>jobsById.get(id)||archive.find(r=>r.id===id)||null;
+    const stateSnapshot=()=>({job,archive,activeJobs:activeJobs(),running:activeJobs().length>0,maxConcurrent:MAX_CONCURRENT,getJob,runningFor});
+    const notify=()=>onJobUpdate?.(stateSnapshot());
     const date=t=>new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
     function tab(mode){document.querySelectorAll('[data-briefing-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.briefingMode===mode)));$('daily-workspace').classList.toggle('hidden',mode!=='daily');$('symbol-research-workspace').classList.toggle('hidden',mode!=='symbol');}
     document.querySelectorAll('[data-briefing-mode]').forEach(b=>on(b,'click',()=>tab(b.dataset.briefingMode)));
-    function controls(){const busy=submitting||running();input.disabled=market.disabled=$('research-generate').disabled=!!busy;$('symbol-report-history').disabled=!!busy;form.querySelectorAll('[data-preset]').forEach(b=>b.disabled=!!busy);$('research-generate').textContent=submitting?'正在创建任务…':running()?'研报生成中…':'开始生成专项研报 →';form.setAttribute('aria-busy',String(!!busy));}
+    function controls(){
+      const act=activeJobs(),full=act.length>=MAX_CONCURRENT,busy=submitting||full;
+      input.disabled=market.disabled=$('research-generate').disabled=!!busy;
+      $('symbol-report-history').disabled=false;
+      form.querySelectorAll('[data-preset]').forEach(b=>b.disabled=!!busy);
+      $('research-generate').textContent=submitting?'正在创建任务…':full?`并行任务已满 (${act.length}/${MAX_CONCURRENT})…`:act.length?`开始生成专项研报（并行 ${act.length}/${MAX_CONCURRENT}） →`:'开始生成专项研报 →';
+      form.setAttribute('aria-busy',String(!!submitting));
+    }
     function error(message=''){$('research-form-error').textContent=message;$('research-form-error').hidden=!message;}
     function closeSuggestions(){++searchSeq;clearTimeout(searchTimer);searchController?.abort();suggestions.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant');active=-1;}
     function choose(row){input.value=row.symbol;market.value=row.market;closeSuggestions();quickPicks();$('research-input-status').textContent=row.name?`${row.symbol} · ${row.name} · ${row.exchange}`:`已选择 ${row.symbol}`;error();input.focus();}
@@ -113,18 +127,69 @@ const HarborSymbols = (() => {
     on(market,'change',()=>{closeSuggestions();input.value='';rows=[];error();input.placeholder=market.value==='crypto'?'输入 BTC-USDT、比特币或拼音':market.value==='cn'?'输入 600519、300750、688981 或中文/拼音':market.value==='hk'?'输入 0700.HK、腾讯、阿里巴巴或拼音':market.value==='us'?'输入 NVDA、AAPL、英伟达或拼音':'输入 XAUT-USDT、GC=F 或黄金';quickPicks();$('research-input-status').textContent='输入代码、中文名称或拼音，也可以点击常用标的。';});
     on(input,'keydown',e=>{if(e.isComposing)return;if(e.key==='Escape'){e.preventDefault();closeSuggestions();}else if(!suggestions.hidden&&['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();active=Math.max(0,Math.min(rows.length-1,active+(e.key==='ArrowDown'?1:-1)));highlight();suggestions.children[active]?.scrollIntoView?.({block:'nearest'});}else if(e.key==='Enter'&&!suggestions.hidden&&active>=0){e.preventDefault();choose(rows[active]);}});
     on(document,'pointerdown',e=>{if(!e.target.closest('.research-input-wrap'))closeSuggestions();});
-    function history(list){const combined=new Map(list.map(r=>[r.id,r]));if(job)combined.set(job.id,job);archive=[...combined.values()].sort((a,b)=>b.created-a.created);const select=$('symbol-report-history'),value=job?.id||select.value;select.innerHTML='<option value="">选择专项研报</option>'+archive.map(r=>`<option value="${esc(r.id)}">${esc(r.inst)} · ${esc(r.date||date(r.created))} · ${esc(({complete:'已完成',failed:'未完成',canceled:'已取消'})[r.status]||'生成中')}</option>`).join('');if(archive.some(r=>r.id===value))select.value=value;controls();notify();}
+    function mergeRecord(existing,incoming){
+      if(!existing)return incoming;
+      const merged={...existing,...incoming};
+      if((!incoming.reports||!Object.keys(incoming.reports).length)&&existing.reports&&Object.keys(existing.reports).length)merged.reports=existing.reports;
+      if((!incoming.events||!incoming.events.length)&&existing.events&&existing.events.length)merged.events=existing.events;
+      if((!incoming.evidence||!Object.keys(incoming.evidence).length)&&existing.evidence&&Object.keys(existing.evidence).length)merged.evidence=existing.evidence;
+      return merged;
+    }
+    function syncArchiveSelect(){
+      const select=$('symbol-report-history'),value=job?.id||select.value;
+      select.innerHTML='<option value="">选择专项研报</option>'+archive.map(r=>`<option value="${esc(r.id)}">${esc(r.inst)} · ${esc(r.date||date(r.created))} · ${esc(({complete:'已完成',failed:'未完成',canceled:'已取消'})[r.status]||'生成中')}</option>`).join('');
+      if(archive.some(r=>r.id===value))select.value=value;
+    }
+    function history(list){
+      const combined=new Map(archive.map(r=>[r.id,r]));
+      for(const r of (list||[]))combined.set(r.id,mergeRecord(jobsById.get(r.id)||combined.get(r.id),r));
+      for(const [id,full] of jobsById.entries())combined.set(id,mergeRecord(combined.get(id),full));
+      archive=[...combined.values()].sort((a,b)=>b.created-a.created);
+      syncArchiveSelect();
+      controls();
+      for(const r of activeJobs())ensurePolling(r.id);
+      notify();
+    }
+    function stopPolling(id){const t=pollers.get(id);if(t){clearTimeout(t);pollers.delete(id);}}
+    function ensurePolling(id){
+      if(!id||disposed||pollers.has(id))return;
+      pollers.set(id,setTimeout(()=>pollJob(id),1800));
+    }
+    async function pollJob(id){
+      pollers.delete(id);
+      if(disposed)return;
+      try{
+        const j=await api('research?id='+encodeURIComponent(id));
+        if(disposed)return;
+        jobsById.set(j.id,j);
+        const idx=archive.findIndex(r=>r.id===j.id);
+        if(idx>=0)archive[idx]=j;else archive=[j,...archive].sort((a,b)=>b.created-a.created);
+        syncArchiveSelect();
+        controls();
+        if(job?.id===j.id){render(j);}else{notify();}
+        if(isActive(j))pollers.set(id,setTimeout(()=>pollJob(id),2000));
+      }catch(e){
+        if(disposed)return;
+        if(job?.id===id)$('symbol-report-progress').textContent='更新暂时失败，正在重试：'+e.message;
+        pollers.set(id,setTimeout(()=>pollJob(id),5000));
+      }
+    }
     function progress(j){const reports=j.reports||{},stage=j.stage||'',trail=[stage,...(j.events||[]).map(ev=>ev.stage||'')].join('\n'),names=['读取数据','分析师团队','多空辩论','交易员评估','风险评估','完成'];let index=0;
       if(/开始研究|market_report|fundamentals_report|news_report|sentiment_report/.test(trail)||Object.keys(reports).length)index=1;
       if(/research_|investment_plan/.test(trail)||reports.research_bull_history||reports.research_bear_history||reports.investment_plan)index=2;
       if(/trader_investment_plan/.test(trail)||reports.trader_investment_plan)index=3;
       if(/risk_|final_trade_decision/.test(trail)||Object.keys(reports).some(k=>k.startsWith('risk_')))index=4;
       if(j.status==='complete')index=5;
-      $('research-progress-panel').hidden=false;$('research-steps').replaceChildren();for(const [i,name] of names.entries()){const el=document.createElement('li');el.className=i<index||j.status==='complete'?'done':i===index?(running()?'active':'halted'):'';if(i===index)el.setAttribute('aria-current','step');el.textContent=name;$('research-steps').append(el);}
+      $('research-progress-panel').hidden=false;$('research-steps').replaceChildren();for(const [i,name] of names.entries()){const el=document.createElement('li');el.className=i<index||j.status==='complete'?'done':i===index?(isActive(j)?'active':'halted'):'';if(i===index)el.setAttribute('aria-current','step');el.textContent=name;$('research-steps').append(el);}
       $('research-events').replaceChildren();for(const event of (j.events?.length?j.events:[{time:j.created,stage:j.stage}]).slice(-8)){const li=document.createElement('li');li.textContent=date(event.time)+' · '+(labels[event.stage]||event.stage);$('research-events').append(li);}
     }
     function reportCard(key,j,parent){const card=document.createElement('section');card.className='research-section-card';const title=document.createElement('h3');title.textContent=labels[key]||key;const body=document.createElement('div');card.append(title,body);append(body,j.reports[key]);parent.append(card);}
-    function render(j){job=j;const isRunning=running(),keys=Object.keys(j.reports||{}).filter(k=>j.reports[k]);controls();history(archive);progress(j);
+    function render(j){
+      job=j;jobsById.set(j.id,j);
+      const idx=archive.findIndex(r=>r.id===j.id);
+      if(idx>=0)archive[idx]=j;else archive=[j,...archive].sort((a,b)=>b.created-a.created);
+      const isRunning=isActive(j),keys=Object.keys(j.reports||{}).filter(k=>j.reports[k]);
+      syncArchiveSelect();controls();progress(j);
       $('symbol-report-title').textContent=j.inst+' · 专项研报';$('symbol-report-status').textContent=({queued:'排队中',running:'生成中',complete:'已完成',failed:'未完成',canceled:'已取消'})[j.status]||j.status;
       $('symbol-report-meta').textContent=(j.descriptor?.exchange||'')+' · 1小时研究 · '+date(j.created)+' 北京时间';
       $('symbol-report-progress').textContent=j.error||(isRunning?'正在进行：':'')+(labels[j.stage]||j.stage);$('symbol-report-progress').className=j.error?'briefing-alert':'help';$('symbol-report-cancel').hidden=!isRunning;$('symbol-report-retry').hidden=isRunning||j.status==='complete';
@@ -153,9 +218,31 @@ const HarborSymbols = (() => {
       }
       notify();
     }
-    async function poll(id,token){try{const j=await api('research?id='+encodeURIComponent(id));if(token!==seq||disposed)return;render(j);if(running())timer=setTimeout(()=>poll(id,token),2000);}catch(e){if(token===seq&&!disposed){$('symbol-report-progress').textContent='更新暂时失败，正在重试：'+e.message;timer=setTimeout(()=>poll(id,token),5000);}}}
-    async function select(id){clearTimeout(timer);const token=++seq;selected='all';await poll(id,token);return job;}
-    async function analyze(row,opts={}){if(submitting||running())throw Error('已有专项研报正在生成，请等待完成或取消');submitting=true;error();closeSuggestions();controls();try{const j=await api('agents/research',{symbol:row.symbol,market:row.market});if(disposed)return j;clearTimeout(timer);++seq;selected='all';market.value=j.market||row.market;input.value=j.inst;quickPicks();render(j);if(!opts.stayOnChart){page('briefing');tab('symbol');}poll(j.id,seq);return j;}finally{submitting=false;if(!disposed)controls();}}
+    async function select(id){
+      if(!id)return null;
+      selected='all';
+      const cached=jobsById.get(id);
+      if(cached)render(cached);
+      const j=await api('research?id='+encodeURIComponent(id));
+      if(disposed)return j;
+      render(j);
+      if(isActive(j))ensurePolling(j.id);
+      return j;
+    }
+    async function analyze(row,opts={}){
+      if(submitting)throw Error('正在创建专项研报任务，请稍候');
+      if(activeJobs().length>=MAX_CONCURRENT)throw Error(`最多同时生成 ${MAX_CONCURRENT} 个标的的专项研报，请等待任一完成或取消`);
+      submitting=true;error();closeSuggestions();controls();
+      try{
+        const j=await api('agents/research',{symbol:row.symbol,market:row.market});
+        if(disposed)return j;
+        selected='all';market.value=j.market||row.market;input.value=j.inst;quickPicks();
+        render(j);
+        if(!opts.stayOnChart){page('briefing');tab('symbol');}
+        ensurePolling(j.id);
+        return j;
+      }finally{submitting=false;if(!disposed)controls();}
+    }
     function exportMarkdown(target=job){
       if(!target||!target.reports)return;
       const order=Object.keys(labels).filter(k=>target.reports[k]).concat(Object.keys(target.reports).filter(k=>target.reports[k]&&!labels[k]));
@@ -167,15 +254,26 @@ const HarborSymbols = (() => {
       a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
       toast('已导出专项研报 Markdown 文件');
     }
-    async function cancel(id=job?.id){if(!id)return;await api('research-cancel',{id});await select(id);}
+    async function cancel(id=job?.id){
+      if(!id)return;
+      stopPolling(id);
+      await api('research-cancel',{id});
+      const j=await api('research?id='+encodeURIComponent(id));
+      if(disposed)return;
+      jobsById.set(j.id,j);
+      const idx=archive.findIndex(r=>r.id===j.id);
+      if(idx>=0)archive[idx]=j;
+      syncArchiveSelect();controls();
+      if(job?.id===j.id)render(j);else notify();
+    }
     function openFullPage(id){if(id&&job?.id!==id)select(id).catch(()=>{});page('briefing');tab('symbol');}
-    on(form,'submit',async e=>{e.preventDefault();if(submitting||running())return;if(!input.value.trim()){error('请输入标的代码或名称');input.focus();return;}try{await analyze({symbol:input.value.trim(),market:market.value});}catch(e){error(e.message);}});
+    on(form,'submit',async e=>{e.preventDefault();if(submitting)return;if(!input.value.trim()){error('请输入标的代码或名称');input.focus();return;}try{await analyze({symbol:input.value.trim(),market:market.value});}catch(e){error(e.message);}});
     on($('symbol-report-history'),'change',()=>{if($('symbol-report-history').value)select($('symbol-report-history').value);});
     on($('symbol-report-cancel'),'click',async e=>{if(!job)return;const id=job.id;e.target.disabled=true;try{await cancel(id);}catch(e){toast(e.message,true);}finally{e.target.disabled=false;}});
     on($('symbol-report-retry'),'click',async e=>{e.target.disabled=true;try{if(job)await analyze(job.descriptor||{symbol:job.inst,market:job.market});}catch(e){error(e.message);}finally{$('symbol-report-retry').disabled=false;}});
     if($('symbol-report-export-md'))on($('symbol-report-export-md'),'click',()=>exportMarkdown(job));
     if($('symbol-report-print'))on($('symbol-report-print'),'click',()=>window.print());
-    quickPicks();return {analyze,history,select,cancel,exportMarkdown,openFullPage,getState:()=>({job,archive,running:running()}),labels,destroy(){disposed=true;++seq;clearTimeout(timer);closeSuggestions();events.abort();}};
+    quickPicks();return {analyze,history,select,cancel,exportMarkdown,openFullPage,getState:stateSnapshot,labels,destroy(){disposed=true;for(const t of pollers.values())clearTimeout(t);pollers.clear();closeSuggestions();events.abort();}};
   }
   return {normalize,matches,localRows,createSearch,createReports};
 })();

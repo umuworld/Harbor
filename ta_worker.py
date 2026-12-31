@@ -373,7 +373,18 @@ def run(packet, emitter=emit):
                 name = next(reversed(changed))
                 emitter({"type":"progress", "stage":name, "reports":changed})
                 previous.update(changed)
-        graph.record_decision(inst, today, final)
+        # Serialize concurrent writes to the shared decision memory file.
+        try:
+            import fcntl
+            lock_path = memory_path.with_suffix(".lock")
+            with lock_path.open("w", encoding="utf-8") as lock_file:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+                try:
+                    graph.record_decision(inst, today, final)
+                finally:
+                    fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        except ImportError:
+            graph.record_decision(inst, today, final)
         graph.save_reports(final, inst, save_path=root / "original-report")
     rating = run_rating(final)
     ev = adapter.evidence()
