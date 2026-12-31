@@ -48,6 +48,75 @@ class SymbolData(OKXData):
         result=super().indicators(symbol,indicator,as_of_date,look_back_days)
         return result.replace('OKX daily indicator',self.period+' bar indicator').replace('closed daily candles','closed '+self.period+' candles')
 
+    def verified_snapshot(self, symbol, as_of_date, look_back_days=30, indicators=None):
+        """Intraday-safe verified OHLCV snapshot aligned with data.stock() cutoff (no false previous-day drop)."""
+        import pandas as pd
+        from datetime import timedelta
+        from stockstats import wrap
+        from tradingagents.dataflows.vendors.yahoo.snapshot import DEFAULT_SNAPSHOT_INDICATORS
+
+        df = self.load(symbol, as_of_date)
+        if df is None or df.empty:
+            return "行情验证快照：暂无可用已收盘 K 线数据。"
+        df = df.sort_values("Date").reset_index(drop=True)
+        stock_df = wrap(df.copy())
+        selected = tuple(indicators or DEFAULT_SNAPSHOT_INDICATORS)
+        indicator_values = {}
+        for name in selected:
+            try:
+                val = stock_df[name].iloc[-1]
+                indicator_values[name] = "暂无" if pd.isna(val) else f"{float(val):.4f}".rstrip("0").rstrip(".")
+            except Exception:
+                indicator_values[name] = "暂无"
+
+        def _fmt_bj(ts):
+            if pd.isna(ts):
+                return "—"
+            bj = pd.Timestamp(ts) + timedelta(hours=8)
+            return bj.strftime("%Y-%m-%d %H:%M") if self.period in ("1m", "5m", "15m", "1H", "4H") else bj.strftime("%Y-%m-%d")
+
+        def _fmt_num(v):
+            if v is None or pd.isna(v):
+                return "暂无"
+            return f"{float(v):.4f}".rstrip("0").rstrip(".")
+
+        latest = df.iloc[-1]
+        window = max(1, min(int(look_back_days or 30), 30))
+        recent = df.tail(window)
+        period_label = {"1m": "1分钟线", "5m": "5分钟线", "15m": "15分钟线", "1H": "1小时线", "4H": "4小时线", "1Dutc": "日线", "3Dutc": "3日线", "1Wutc": "周线", "1Mutc": "月线"}.get(self.period, self.period)
+        lines = [
+            f"## {self.inst} 已核实行情快照（{period_label}）",
+            "",
+            f"- 分析日期：{as_of_date}",
+            f"- 最新已收盘 K 线时间：{_fmt_bj(latest['Date'])}（北京时间）",
+            f"- 数据来源：{self.price_source or self.descriptor.get('source', '公开行情')}（与 K 线行情工具口径完全一致）",
+            "",
+            "### 最新已收盘 OHLCV",
+            "",
+            "| 字段 | 数值 |",
+            "|---|---:|",
+            f"| 开盘 | {_fmt_num(latest.get('Open'))} |",
+            f"| 最高 | {_fmt_num(latest.get('High'))} |",
+            f"| 最低 | {_fmt_num(latest.get('Low'))} |",
+            f"| 收盘 | {_fmt_num(latest.get('Close'))} |",
+            f"| 成交量 | {_fmt_num(latest.get('Volume'))} |",
+            "",
+            "### 最新已核实技术指标",
+            "",
+            "| 指标 | 数值 |",
+            "|---|---:|",
+        ]
+        for name, val in indicator_values.items():
+            lines.append(f"| {name} | {val} |")
+        lines += ["", f"### 最近 {len(recent)} 根收盘价（北京时间）", "", "| 时间 | 收盘价 |", "|---|---:|"]
+        for _, row in recent.iterrows():
+            lines.append(f"| {_fmt_bj(row['Date'])} | {_fmt_num(row.get('Close'))} |")
+        lines += [
+            "",
+            "请以本快照作为精确价格与技术指标的核对基准。撰写中文报告时直接写中文来源名称（如“1小时线行情”“腾讯实时快照”），不要在正文中输出英文工具函数名。",
+        ]
+        return "\n".join(lines)
+
     def context(self):
         d=self.descriptor
         base = (f"Exact instrument: {self.inst}, {d['name']}, {d['exchange']}, market={d['market']}, currency={d['currency']}. "
@@ -70,6 +139,7 @@ class SymbolData(OKXData):
 
 
 def install_symbol_data(descriptor, region, asof, cfg, period="1H", tushare_token=""):
+    from tradingagents.agents import tools as ta_tools
     from tradingagents.dataflows import router
     from tradingagents.dataflows.vendors.yahoo import snapshot
     data=SymbolData(descriptor,region,asof,period,tushare_token=tushare_token)
@@ -77,6 +147,7 @@ def install_symbol_data(descriptor, region, asof, cfg, period="1H", tushare_toke
         router.VENDOR_METHODS[name]['harbor_symbol']=fn
         cfg['tool_vendors'][name]='harbor_symbol'
     snapshot.load_ohlcv=data.load
+    ta_tools.build_verified_market_snapshot=data.verified_snapshot
     # Financial and news tools still use upstream implementations; record retrieval outcomes.
     for name in ('get_news','get_fundamentals','get_balance_sheet','get_cashflow','get_income_statement'):
         original=router.VENDOR_METHODS[name]['yfinance']

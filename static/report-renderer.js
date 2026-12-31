@@ -45,6 +45,37 @@
       });
     });
     container.querySelectorAll('blockquote').forEach(q=>{q.classList.add('report-callout');if(/警示|警告|⚠|口径/.test(q.textContent))q.classList.add('warning');});
+    const internalTerms = [
+      [/\bget_verified_market_snapshot\b/g, '行情验证快照'],
+      [/\bget_stock_data\b/g, 'K 线行情数据'],
+      [/\bget_indicators\b/g, '技术指标数据'],
+      [/\bget_fundamentals\b/g, '基本面财报数据'],
+      [/\bget_balance_sheet\b/g, '资产负债表'],
+      [/\bget_cashflow\b/g, '现金流量表'],
+      [/\bget_income_statement\b/g, '利润表'],
+      [/\bget_insider_transactions\b/g, '内部人交易数据'],
+      [/\bget_global_news\b/g, '全球财经新闻'],
+      [/\bget_news\b/g, '个股财经新闻'],
+      [/\bget_macro_indicators\b/g, '宏观指标数据'],
+      [/\bget_prediction_markets\b/g, '预测市场数据'],
+      [/\bDATA_UNAVAILABLE\b/g, '暂无数据'],
+      [/Latest trading row used:\s*/gi, '最新有效交易记录：'],
+      [/\bOpenAIInvalidRequestError\b/g, '接口请求校验失败'],
+      [/\bOpenAIAuthenticationError\b/g, '密钥验证失败'],
+      [/\bOpenAIRateLimitError\b/g, '接口触发限流'],
+      [/\bOpenAIConnectionError\b/g, '网络连接中断'],
+      [/\bOpenAITimeoutError\b/g, '请求超时'],
+    ];
+    const cleanWalker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    while (cleanWalker.nextNode()) {
+      const node = cleanWalker.currentNode;
+      if (node.parentElement && node.parentElement.closest('a,pre')) continue;
+      let t = node.textContent;
+      if (!/[A-Za-z]/.test(t)) continue;
+      let next = t;
+      for (const [rx, repl] of internalTerms) next = next.replace(rx, repl);
+      if (next !== t) node.textContent = next;
+    }
     const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);const nodes=[];
     while(walker.nextNode())if(!walker.currentNode.parentElement.closest('a,code,pre,h1,h2,h3,h4'))nodes.push(walker.currentNode);
     const pattern=/✅|⚠️?|❌|缺失|标题级/g;

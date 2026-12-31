@@ -45,17 +45,19 @@ def test_invalid_request_error_classifies_safe_hints_without_leaking_secrets():
     e_model = BadReq('Model Not Exist; Bearer sk-secret-123')
     msg_model = worker_error(e_model)
     assert '模型名称不存在' in msg_model and 'sk-secret-123' not in msg_model
+    assert 'OpenAIInvalidRequestError' not in msg_model
 
     e_param = BadReq('Unknown field max_completion_tokens; Authorization: sk-secret-456')
     msg_param = worker_error(e_param)
-    assert 'max_completion_tokens' in msg_param and 'sk-secret-456' not in msg_param
+    assert '请求参数' in msg_param and 'sk-secret-456' not in msg_param
+    assert 'OpenAIInvalidRequestError' not in msg_param
 
     e_bal = BadReq('Insufficient Balance; token=sk-secret-789')
     msg_bal = worker_error(e_bal)
     assert '余额不足' in msg_bal and 'sk-secret-789' not in msg_bal
 
     e_reason = BadReq('Missing reasoning_content field in assistant message')
-    assert 'reasoning_content' in worker_error(e_reason)
+    assert '思考上下文' in worker_error(e_reason)
 
     e_tool = BadReq('does not support tools for this model')
     assert '工具调用' in worker_error(e_tool)
@@ -63,11 +65,36 @@ def test_invalid_request_error_classifies_safe_hints_without_leaking_secrets():
     e_code = BadReq('raw secret body sk-never-leak')
     e_code.body = {'error': {'code': 'invalid_request_error', 'message': 'sk-never-leak'}}
     msg_code = worker_error(e_code)
-    assert 'invalid_request_error' in msg_code and 'sk-never-leak' not in msg_code
+    assert '拒绝了本次请求' in msg_code and 'sk-never-leak' not in msg_code and 'OpenAIInvalidRequestError' not in msg_code
 
     e_sess = BadReq('Request is missing x-opencode-session')
     e_sess.body = {'type': 'error', 'error': {'type': 'MissingSessionID', 'message': 'missing x-opencode-session'}}
-    assert 'x-opencode-session' in worker_error(e_sess)
+    assert '会话标识' in worker_error(e_sess)
+
+
+def test_verified_snapshot_includes_same_day_intraday_bars():
+    import pandas as pd
+    from ta_symbol_data import SymbolData
+
+    sd = object.__new__(SymbolData)
+    sd.inst = '002124.SZ'
+    sd.period = '1H'
+    sd.asof = '2026-12-31'
+    sd.descriptor = {'symbol': '002124.SZ', 'name': '天邦食品', 'market': 'cn', 'source': '新浪财经'}
+    sd.price_source = '新浪财经 · 深市主板'
+    rows = []
+    # 35 bars spanning 12-20 .. 12-31 07:00 UTC (15:00 Beijing time)
+    base = pd.Timestamp('2026-12-20 02:30:00')
+    for i in range(34):
+        ts = base + pd.Timedelta(hours=i * 6)
+        rows.append(dict(Date=ts, Open=1.70, High=1.72, Low=1.69, Close=1.71, Volume=100000))
+    rows.append(dict(Date=pd.Timestamp('2026-12-31 07:00:00'), Open=1.75, High=1.77, Low=1.74, Close=1.76, Volume=250000))
+    sd.frame = pd.DataFrame(rows)
+
+    snap = sd.verified_snapshot('002124.SZ', '2026-12-31')
+    assert '2026-12-31 15:00（北京时间）' in snap
+    assert '| 收盘 | 1.76 |' in snap
+    assert 'Latest trading row used' not in snap
 
 
 def test_opencode_go_session_header_injection_is_host_scoped():

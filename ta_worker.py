@@ -119,6 +119,9 @@ BRIEFING_FORMAT = (
     "使用标准 Markdown 表格及 |---|---| 分隔行；单元格内禁止换行，每格尽量控制在 25 字内。"
     "较长的解释移到表格下方正文，不能为缩短表格丢失重要事实、口径和不确定性。"
     "口径警示或信息边界使用 > 引用块。仅引用工具实际返回的链接。"
+    "面向中文读者自然表达：正文和表格中禁止直接输出内部英文函数名、代码字段或系统占位词"
+    "（不要写 get_verified_market_snapshot、get_stock_data、get_indicators、get_fundamentals、get_news、DATA_UNAVAILABLE、Latest trading row used 等）；"
+    "数据缺失时直接写「暂无数据」或「暂缺」，说明来源时写中文名称（如「小时线行情」「行情验证快照」「腾讯实时快照」「东方财富官方公告」「东方财富 F10 财报」「新浪资金流」）。"
 )
 
 
@@ -410,51 +413,54 @@ def _safe_error_hint(exc):
     hay = " ".join(parts).lower()
 
     if "missingsessionid" in hay or "x-opencode-session" in hay:
-        return "OpenCode Go 接口要求请求携带会话头（x-opencode-session），请重启 Harbor 启用新版自动适配。"
+        return "OpenCode Go 接口要求携带会话标识，请按 ⌘Q 彻底退出 Harbor 后重新打开即可自动生效。"
     if name in {"OpenAIAuthenticationError", "AuthenticationError"} or any(
-        k in hay for k in ("invalid api key", "incorrect api key", "authentication", "invalid_api_key", "unauthorized")
+        k in hay for k in ("invalid api key", "incorrect api key", "authentication", "invalid_api_key", "unauthorized", "invalid credential")
     ):
-        return "API Key 无效或已过期，请在「账户与设置」重新填写并保存。"
+        return "API 密钥无效或已过期，请在「账户与设置」重新填写并保存。"
     if getattr(exc, "status_code", None) == 402 or any(
         k in hay for k in ("insufficient balance", "insufficient_balance", "insufficient_quota", "exceeded your current quota", "arrearage", "not enough balance")
     ):
-        return "模型账户余额不足或配额已用完，请前往服务商控制台检查额度。"
+        return "模型账户余额不足或套餐额度已用完，请前往服务商后台查看额度。"
     if name in {"OpenAIModelNotFoundError", "NotFoundError"} or any(
         k in hay for k in ("model not exist", "model_not_found", "invalid model", "does not exist", "no such model", "unknown model")
     ):
-        return "模型名称不存在或当前账号无权限调用，请核对服务商支持的确切模型 ID（如 DeepSeek 为全小写 deepseek-flash / deepseek-v4-pro）。"
+        return "模型名称不存在或当前账号无权限调用，请核对服务商支持的确切模型名称（注意大小写）。"
     if any(k in hay for k in ("max_completion_tokens", "unknown field", "unrecognized request argument", "extra_forbidden")):
-        return "服务商拒绝了未识别的请求参数（如 max_completion_tokens），请检查兼容接口或更新 Harbor。"
+        return "模型接口拒绝了部分请求参数，请核对接口地址或更换模型重试。"
     if "reasoning_content" in hay:
-        return "思考模式多轮工具调用缺少 reasoning_content 字段，请使用原生 DeepSeek 服务商配置或非思考模型。"
+        return "思考模式多轮工具调用缺少思考上下文，请使用原生 DeepSeek 服务商配置或更换非思考模型。"
     if any(k in hay for k in ("tool_choice", "parallel_tool_calls", "does not support tools", "tools is not supported", "function calling")):
-        return "当前模型或中转接口不支持工具调用（Tool Calling / tool_choice），请更换支持工具调用的模型。"
+        return "当前模型或中转接口不支持工具调用，请更换支持工具调用的模型。"
     if any(k in hay for k in ("content exists risk", "content_filter", "data_inspection_failed")):
-        return "请求内容触发了服务商安全审核拦截，请调整内容或更换模型重试。"
+        return "请求内容触发了服务商安全审核限制，请稍后重试或更换模型。"
     if name in {"OpenAIContextOverflowError", "OpenAIAPIContextOverflowError"} or any(
         k in hay for k in ("context_length", "maximum context length", "prompt is too long", "exceeds the context window")
     ):
-        return "输入上下文超出该模型最大长度限制，可尝试减少知识库引用或辩论轮次。"
+        return "输入内容超出该模型最大上下文长度，可适当减少知识库引用或辩论轮次。"
     if name in {"OpenAIRateLimitError", "RateLimitError"} or "rate_limit" in hay or "too many requests" in hay:
-        return "模型接口触发限流（429），请稍后重试。"
-    if safe_code:
-        return f"服务商返回错误标识：{safe_code}。请检查模型名称、额度、工具调用能力及 API 基地址。"
-    return "请检查模型名称、额度、工具调用能力及数据网络连接。"
+        return "模型接口请求过于频繁（触发限流），请稍等一会再试。"
+    if name in {"OpenAIAPIError", "InternalServerError"}:
+        return "模型服务商临时异常，请稍后重试。"
+    if name in {"OpenAIInvalidRequestError", "BadRequestError"}:
+        return "模型接口拒绝了本次请求，请检查模型名称、接口地址、额度或工具调用支持情况。"
+    return "请检查模型名称、额度、接口地址及网络连接后重试。"
 
 
 def worker_error(exc):
-    """Do not expose exception text: provider errors may contain credentials."""
-    if type(exc).__name__ in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError",
-                              "OpenAITimeoutError", "AnthropicConnectionError", "ModelConnectionError"}:
-        return "模型服务连接中断或超时。已完成的板块已保留，请检查网络或代理后重试未完成板块。此错误不代表已确认密钥错误或额度不足。"
+    """Return plain Chinese diagnostics without exposing raw credentials or ugly internal exception names."""
+    name = type(exc).__name__
+    if name in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError",
+                "OpenAITimeoutError", "AnthropicConnectionError", "ModelConnectionError"}:
+        return "模型服务连接中断或超时。已完成的板块已保留，请检查网络或代理后重试。"
     if isinstance(exc, ModuleNotFoundError):
         module = exc.name or ""
         allowed = {"tradingagents", "langchain_openai", "langchain_anthropic", "langchain_google_genai",
                    "langchain_core", "langgraph", "yfinance", "pandas", "numpy", "stockstats"}
         detail = ("（" + module + "）") if (module.split(".")[0] in allowed
                   and re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_.]{0,119}", module)) else ""
-        return "TradingAgents 运行组件缺失" + detail + "。请修复或重新安装 Harbor 运行环境；这不是模型名称或 API Key 校验失败。"
-    return "TradingAgents 未完成（%s）。%s" % (type(exc).__name__, _safe_error_hint(exc))
+        return "本地运行组件缺失" + detail + "，请修复或重新安装 Harbor 运行环境。"
+    return "研报生成未完成：" + _safe_error_hint(exc)
 
 
 if __name__ == "__main__":

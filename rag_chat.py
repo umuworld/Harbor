@@ -145,9 +145,9 @@ def _worker_error(exc):
     if name in {"OpenAIConnectionError", "APIConnectionError", "APITimeoutError", "OpenAITimeoutError", "AnthropicConnectionError"}:
         return "模型服务连接中断或超时，请检查网络或代理后重试。"
     if isinstance(exc, ModuleNotFoundError):
-        return "TradingAgents 模型依赖缺失，请检查本地 Python 环境。"
+        return "本地运行组件缺失，请检查 Harbor 运行环境。"
     from ta_worker import _safe_error_hint
-    return f"RAG 快速回答未完成（{name}）。{_safe_error_hint(exc)}"
+    return "追问未能完成：" + _safe_error_hint(exc)
 
 
 def run_rag_worker(packet, emitter):
