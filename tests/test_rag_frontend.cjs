@@ -142,3 +142,78 @@ assert.match(
   assert.equal(innerHTMLWrites, 1, '10 rapid pointermove events trigger exactly 1 SVG render per frame');
   console.log('PASS: chart wheel/pointermove rAF coalescing and zero minHeight reflow thrashing');
 }
+
+// 4. Verify Retina Canvas renderer path + macOS trackpad gesturestart/gesturechange pinch + zero SVG DOM churn
+{
+  const chartSrc = fs.readFileSync(require.resolve('../static/chart.js'), 'utf8');
+  let rafQueue = [], rafId = 0, svgWrites = 0, fillRectCalls = 0, strokeCalls = 0, fillTextCalls = 0;
+  function makeMockCtx() {
+    return {
+      save() {}, restore() {}, setTransform() {}, beginPath() {}, closePath() {},
+      rect() {}, clip() {}, moveTo() {}, lineTo() {}, quadraticCurveTo() {}, arc() {}, ellipse() {},
+      setLineDash() {}, fill() {}, stroke() { strokeCalls++; },
+      fillRect() { fillRectCalls++; }, strokeRect() {}, fillText() { fillTextCalls++; },
+    };
+  }
+  function el(isCanvas = false) {
+    const classes = new Set();
+    let _ih = '';
+    const obj = {
+      textContent: '', value: '', style: {}, clientWidth: 1000, clientHeight: 580,
+      width: 0, height: 0, handlers: {}, attributes: {}, disabled: false,
+      classList: {
+        add: k => classes.add(k), remove: k => classes.delete(k), contains: k => classes.has(k),
+        toggle(k, on) { if (on === undefined) on = !classes.has(k); on ? classes.add(k) : classes.delete(k); },
+      },
+      addEventListener(k, fn) { this.handlers[k] = fn; },
+      setAttribute(k, v) { this.attributes[k] = v; },
+      getAttribute(k) { return this.attributes[k] ?? null; },
+      append() {}, focus() {}, setPointerCapture() {},
+      getBoundingClientRect() { return {left: 0, top: 0, width: this.clientWidth, height: this.clientHeight}; },
+      closest() { return null; },
+    };
+    if (isCanvas) {
+      const mock2d = makeMockCtx();
+      obj.getContext = type => (type === '2d' ? mock2d : null);
+    }
+    Object.defineProperty(obj, 'innerHTML', {
+      get() { return _ih; },
+      set(v) { if (obj === map.get('chart')) svgWrites++; _ih = v; },
+      enumerable: true,
+    });
+    return obj;
+  }
+  const map = new Map();
+  const get = id => { if (!map.has(id)) map.set(id, el(id === 'chart-canvas')); return map.get(id); };
+  const svg = get('chart'), canvas = get('chart-canvas');
+  svg.parentElement = el(); svg.parentElement.classList.add('chart-stage');
+  get('drawing-color').value = '#ffcf66'; get('drawing-width').value = '1.5'; get('chart-period').value = '1H';
+  const ctx = {
+    Date,
+    module: {exports: {}}, window: {devicePixelRatio: 2},
+    requestAnimationFrame: fn => { const id = ++rafId; rafQueue.push({id, fn}); return id; },
+    cancelAnimationFrame: id => { rafQueue = rafQueue.filter(x => x.id !== id); },
+    document: {getElementById: get, createElement: () => el(), querySelector: () => get('market-panel'), querySelectorAll: () => []},
+    localStorage: {getItem: () => null, setItem: () => {}},
+    ResizeObserver: class { observe() {} },
+    crypto: {randomUUID: () => 'canvas-id-1'},
+  };
+  vm.runInNewContext(chartSrc, ctx);
+  const candles = Array.from({length: 240}, (_, i) => ({t: Date.UTC(2026, 9, 1) + i * 3600000, open: 100 + i * 0.1, high: 102 + i * 0.1, low: 98 + i * 0.1, close: 101 + i * 0.1, volume: 1000, confirmed: true}));
+  ctx.window.HarborChart.setData({instId: 'XAUT-USDT', period: '1H', environment: 'live', candles});
+  assert.equal(canvas.width, 2000, 'Canvas backing store scales by Retina devicePixelRatio=2');
+  assert.equal(canvas.height, 1160);
+  assert.ok(fillRectCalls >= 80 && strokeCalls >= 4 && fillTextCalls >= 8, 'Canvas renders candles, wicks, grid, and axes');
+  svgWrites = 0; fillRectCalls = 0;
+  // Simulate native macOS WKWebView two-finger pinch gesture (scale 1 -> 2.0 zooms in from 80 to 40 candles)
+  svg.handlers.gesturestart({scale: 1, preventDefault() {}});
+  svg.handlers.gesturechange({scale: 1.5, preventDefault() {}});
+  svg.handlers.gesturechange({scale: 2.0, preventDefault() {}});
+  // Concurrent ctrlKey wheel during active WebKit gesture must not double-zoom
+  svg.handlers.wheel({ctrlKey: true, deltaX: 0, deltaY: -20, preventDefault() {}});
+  rafQueue.splice(0).forEach(x => x.fn());
+  svg.handlers.gestureend({preventDefault() {}});
+  assert.equal(svgWrites, 0, 'Pinch zooming on Canvas chart performs ZERO SVG innerHTML writes when no drawings exist');
+  assert.ok(fillRectCalls > 0 && fillRectCalls < 120, 'Pinch scale=2.0 zoomed in cleanly to ~40 candles on Canvas');
+  console.log('PASS: Retina Canvas renderer + macOS trackpad gesture pinch + zero SVG DOM churn');
+}

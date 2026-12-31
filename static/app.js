@@ -1675,8 +1675,7 @@ function paintQuote(t,publicMarket=false,meta=null){
     const wentUp=price>lastPaintedPrice;
     const cls=wentUp?(cnUp?'tick-red':'tick-green'):(cnUp?'tick-green':'tick-red');
     priceEl.classList.remove('tick-green','tick-red');
-    void priceEl.offsetWidth;
-    priceEl.classList.add(cls);
+    requestAnimationFrame(()=>priceEl.classList.add(cls));
     clearTimeout(priceFlashTimer);
     priceFlashTimer=setTimeout(()=>priceEl.classList.remove('tick-green','tick-red'),550);
   }
