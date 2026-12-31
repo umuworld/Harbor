@@ -230,7 +230,7 @@ main:has(> #briefing.active)>footer{max-width:1280px;margin:24px auto 0;padding:
 .chart-page.chat-open .overview-grid{padding-right:0}
 .chart-page.chat-open .market-panel{grid-template-columns:var(--rail) minmax(0,1fr) var(--drawer-width,390px)}
 .chart-page.chat-open.chat-wide .market-panel{grid-template-columns:var(--rail) minmax(0,1fr) var(--drawer-width,min(620px,50vw))}
-.market-panel .chat-drawer{position:relative;grid-column:3;grid-row:2;min-height:0;width:auto;z-index:20}
+.market-panel .chat-drawer{position:relative;top:auto;right:auto;bottom:auto;left:auto;grid-column:3;grid-row:2;min-height:0;width:auto;z-index:20}
 .chat-drawer header{height:auto;min-height:40px;flex-shrink:0}
 .chat-drawer form{flex-shrink:0}
 body.drawer-resizing{cursor:col-resize!important;user-select:none!important}

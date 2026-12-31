@@ -6,6 +6,14 @@ const vm = require('node:vm');
 // Verify bundled app.js exposes HarborRAG, HarborChat, HarborSymbols, HarborReport cleanly
 const ragSrc = fs.readFileSync(require.resolve('../static/rag-workspace.js'), 'utf8');
 const chatSrc = fs.readFileSync(require.resolve('../static/chat-drawer.js'), 'utf8');
+const styleSrc = fs.readFileSync(require.resolve('../static/style.css'), 'utf8');
+
+// 0. Guard against relative-positioned drawer inheriting legacy fixed top:132px offset
+assert.match(
+  styleSrc,
+  /\.market-panel\s+\.chat-drawer\{[^}]*position:relative;[^}]*top:auto;[^}]*bottom:auto;/,
+  'Chart right drawer must reset legacy fixed top/bottom offsets when positioned relatively inside grid row 2'
+);
 
 // 1. Test safeHighlight escapes HTML and wraps matched terms in <mark>
 {
