@@ -135,10 +135,15 @@ const HarborSymbols = (() => {
       if((!incoming.evidence||!Object.keys(incoming.evidence).length)&&existing.evidence&&Object.keys(existing.evidence).length)merged.evidence=existing.evidence;
       return merged;
     }
+    let lastArchiveSig='';
     function syncArchiveSelect(){
       const select=$('symbol-report-history'),value=job?.id||select.value;
-      select.innerHTML='<option value="">选择专项研报</option>'+archive.map(r=>`<option value="${esc(r.id)}">${esc(r.inst)} · ${esc(r.date||date(r.created))} · ${esc(({complete:'已完成',failed:'未完成',canceled:'已取消'})[r.status]||'生成中')}</option>`).join('');
-      if(archive.some(r=>r.id===value))select.value=value;
+      const sig=archive.map(r=>`${r.id}:${r.status}:${r.date||r.created}`).join('|');
+      if(sig!==lastArchiveSig){
+        lastArchiveSig=sig;
+        select.innerHTML='<option value="">选择专项研报</option>'+archive.map(r=>`<option value="${esc(r.id)}">${esc(r.inst)} · ${esc(r.date||date(r.created))} · ${esc(({complete:'已完成',failed:'未完成',canceled:'已取消'})[r.status]||'生成中')}</option>`).join('');
+      }
+      if(archive.some(r=>r.id===value)&&select.value!==value)select.value=value;
     }
     function history(list){
       const combined=new Map(archive.map(r=>[r.id,r]));
